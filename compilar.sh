@@ -17,7 +17,7 @@ mkdir -p "$SALIDA/gen" "$SALIDA/clases" "$SALIDA/dex"
 "$HERRAMIENTAS/aapt2" link "$SALIDA/res.zip" \
     -I "$PLATAFORMA" -A app/assets --manifest app/AndroidManifest.xml --java "$SALIDA/gen" \
     --min-sdk-version 30 --target-sdk-version 36 \
-    --version-code "$NUMERO" --version-name "0.3.$NUMERO" \
+    --version-code "$NUMERO" --version-name "0.4.$NUMERO" \
     -o "$SALIDA/base.apk"
 
 find app/java "$SALIDA/gen" -name '*.java' > "$SALIDA/fuentes.txt"

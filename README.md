@@ -2,7 +2,7 @@
 
 App Android pequeña para leer noticias por RSS, con una pestaña por tema: Investigación, Literatura, IA y educación, India, Colombia, Rusia, China y Asia, Europa y mundo, y Español.
 
-La lista completa de sitios está en [`Fuente.java`](app/java/io/github/loaizaleo/lector/Fuente.java). Los que no ofrecen RSS aparecen al final de su pestaña como enlace. Al tocar una noticia se abre el original en el navegador.
+La lista completa de sitios está en [`Fuente.java`](app/java/io/github/loaizaleo/lector/Fuente.java). Los que no ofrecen RSS aparecen al final de su pestaña como enlace. Al tocar una noticia se lee el texto que el sitio envía por RSS, con un botón para abrir el original en el navegador.
 
 ## Titulares en español
 
@@ -10,12 +10,16 @@ La app traduce los titulares dentro del teléfono con [Bergamot](https://github.
 
 Los idiomas se descargan solo si los aceptas, una vez, y pesan entre 25 y 38 MB cada uno. Después, traducir no usa internet.
 
+## Leer sin internet
+
+Las noticias de cada pestaña que abres, sus textos y sus traducciones quedan guardados en el teléfono. Con **Actualizar → Guardar todas para leer sin internet** se descargan todas las pestañas de una vez.
+
 ## Qué hace y qué no hace
 
 - Pide un solo permiso: internet.
 - Solo descarga noticias de las direcciones RSS de esa lista y los idiomas que aceptes, desde el almacén de Mozilla en Google Cloud (`Modelo.java`), siempre con HTTPS. Una pestaña no descarga nada hasta que la abres.
 - Lo único de terceros es el motor de traducción. No trae anuncios, cuentas ni estadísticas de uso, y quita de los enlaces las marcas de seguimiento `utm_`.
-- No guarda ni envía datos personales. Como cualquier página que visitas, cada sitio ve la dirección IP desde la que te conectas.
+- No envía datos personales. Lo que guarda queda en la carpeta privada de la app y se borra al desinstalarla. Como cualquier página que visitas, cada sitio ve la dirección IP desde la que te conectas.
 - El motor funciona en el WebView de Android, con la red bloqueada. El WebView es una pieza del sistema que Google actualiza por su cuenta; la app le pide no enviar estadísticas.
 - Solo funciona mientras está abierta.
 

@@ -2,8 +2,8 @@
 <resources>
     <string name="nombre_app">Lector de Leo</string>
     <string name="actualizar">Actualizar</string>
-    <string name="descargando">Descargando noticias…</string>
-    <string name="resumen">%1$d noticias. Para traducir un artículo en Chrome: menú ⋮ → Traducir.</string>
+    <string name="descargando">Descargando noticias… faltan %1$d sitios</string>
+    <string name="resumen">%1$d noticias.</string>
     <string name="traducir">Ver titulares en español (descargar %1$d MB)</string>
     <string name="idiomas_titulo">Titulares en español</string>
     <string name="idiomas_mensaje">Para traducir esta pestaña hay que descargar sus idiomas una sola vez: %1$d MB. Conviene usar wifi.\n\nLa traducción se hace dentro del teléfono; los titulares no se envían a nadie.</string>
@@ -18,4 +18,12 @@
     <string name="tardo">el sitio tardó demasiado</string>
     <string name="rss_invalido">el sitio no envió un RSS válido</string>
     <string name="sin_navegador">No hay un navegador para abrir el enlace.</string>
+    <string name="resumen_guardadas">Sin internet: %1$d noticias guardadas (%2$s).</string>
+    <string name="nada_guardado">Sin internet y sin noticias guardadas en esta pestaña.</string>
+    <string name="actualizar_pestana">Actualizar esta pestaña</string>
+    <string name="actualizar_todo">Guardar todas para leer sin internet</string>
+    <string name="abrir_original">Abrir el original en el navegador</string>
+    <string name="ver_original">Ver en el idioma original</string>
+    <string name="ver_espanol">Ver en español</string>
+    <string name="nota_articulo">Este es el texto que el sitio envía por RSS. A veces es solo un resumen; el artículo completo está en el original.</string>
 </resources>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Instala la app en un teléfono virtual, abre cada pestaña y comprueba que traiga noticias."""
+"""Prueba la app en un teléfono virtual: noticias, traducción y lectura sin internet."""
 import re
 import subprocess
 import sys
@@ -31,6 +31,11 @@ def pantalla():
 
 def bordes(nodo):
     return [int(n) for n in re.findall(r"\d+", nodo.get("bounds"))]
+
+
+def foto(nombre):
+    with open(SALIDA / f"{nombre}.png", "wb") as f:
+        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=True)
 
 
 def tocar(nodo):
@@ -77,8 +82,7 @@ for numero, tema in enumerate(TEMAS, 1):
         if texto and not texto.startswith("Descargando"):
             break
     print(f"{tema}: {texto}", flush=True)
-    with open(SALIDA / f"{numero}.png", "wb") as f:
-        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=True)
+    foto(numero)
     if not re.match(r"[1-9]\d* noticias", texto):
         vacias.append(tema)
 
@@ -105,8 +109,7 @@ def probar_traduccion(tema):
                 print(f"  {original}\n    -> {traducido}")
             return
     print("Pantalla:", [t for _, t in textos if t][:20])
-    with open(SALIDA / "traducida-fallo.png", "wb") as f:
-        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=True)
+    foto("traducida-fallo")
     print(adb("shell", "free", "-m"))
     print("\n".join(l for l in adb("logcat", "-d").splitlines()
                     if re.search(r" (chromium|WebView\w*|cr_\w+|lowmemorykiller|lmkd|DEBUG|libc) *:|"
@@ -114,11 +117,46 @@ def probar_traduccion(tema):
     sys.exit(f"{tema}: no se tradujo")
 
 
-traduccion = ["Rusia", "China y Asia"]
-for tema in traduccion:
+for tema in ["Rusia", "China y Asia"]:
     probar_traduccion(tema)
-    with open(SALIDA / f"traducida-{traduccion.index(tema)}.png", "wb") as f:
-        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=True)
+    foto(f"traducida {tema}")
+
+
+def probar_sin_internet(tema):
+    """Cierra la app, corta internet y comprueba que se pueda leer lo guardado."""
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(3)
+    adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
+    adb("shell", "am", "force-stop", APP)
+    time.sleep(3)
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    tocar_pestana(tema)
+    texto = ""
+    for _ in range(30):
+        time.sleep(1)
+        texto = estado()
+        if texto.startswith("Sin internet"):
+            break
+    print(f"{tema} en modo avión: {texto}", flush=True)
+    if not re.match(r"Sin internet: [1-9]", texto):
+        sys.exit("No aparecen las noticias guardadas")
+    if not any(n.get("resource-id") == f"{APP}:id/original" for n in pantalla()):
+        sys.exit("No aparecen las traducciones guardadas")
+    foto("sin-internet-1")
+    tocar(next(n for n in pantalla() if n.get("resource-id") == f"{APP}:id/titulo"))
+    for _ in range(30):
+        time.sleep(2)
+        nodos = {n.get("resource-id").split("/")[-1]: n.get("text") for n in pantalla()}
+        if nodos.get("texto") and "cambiar_idioma" in nodos:
+            break
+    else:
+        sys.exit("No se pudo leer ni traducir el artículo sin internet")
+    time.sleep(10)
+    foto("sin-internet-2")
+    print("Artículo:", nodos["titulo"], "|", nodos["texto"][:300])
+
+
+probar_sin_internet("Rusia")
 
 errores = adb("logcat", "-d", "-s", "AndroidRuntime:E")
 (SALIDA / "errores.txt").write_text(errores)

@@ -21,7 +21,9 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -29,57 +31,87 @@ import java.util.function.Consumer;
 /**
  * Traduce dentro del teléfono con el motor Bergamot, en un WebView oculto y sin internet:
  * la única página que puede abrir es la que trae la app. Se usa desde el hilo principal
- * y atiende un pedido a la vez.
+ * y atiende los pedidos de a uno.
  */
 final class Traductor {
     /** Una dirección que no existe en internet (".invalid" está reservado para eso). */
     private static final String SITIO = "traductor.invalid";
 
+    private static Traductor unico;
+
     private final Context contexto;
     private final File modelos;
+    private final Deque<Pedido> pedidos = new ArrayDeque<>();
+    private Pedido actual;
     private WebView web;
-    private String enEspera;
-    private Consumer<List<String>> alTerminar;
-    private Consumer<String> alFallar;
+    private boolean paginaLista;
 
-    Traductor(Context contexto, File modelos) {
+    /** Hay uno solo para toda la app, porque el motor ocupa mucha memoria. */
+    static Traductor de(Context contexto) {
+        if (unico == null) {
+            unico = new Traductor(contexto.getApplicationContext());
+        }
+        return unico;
+    }
+
+    private Traductor(Context contexto) {
         this.contexto = contexto;
-        this.modelos = modelos;
+        this.modelos = new File(contexto.getFilesDir(), "modelos");
     }
 
-    boolean ocupado() {
-        return alTerminar != null;
+    File carpetaModelos() {
+        return modelos;
     }
 
-    void traducir(Idioma idioma, List<String> textos,
+    /** Si ya están en el teléfono los modelos para pasar de ese idioma al español. */
+    boolean puede(Idioma idioma) {
+        return idioma.modelos.stream().allMatch(m -> m.instalado(modelos));
+    }
+
+    /** Los pedidos urgentes pasan adelante de los que están esperando. */
+    void traducir(Idioma idioma, List<String> textos, boolean urgente,
             Consumer<List<String>> alTerminar, Consumer<String> alFallar) {
-        this.alTerminar = alTerminar;
-        this.alFallar = alFallar;
-        JSONArray pares = new JSONArray();
-        for (Modelo modelo : idioma.modelos) {
-            pares.put(modelo.par);
-        }
-        String orden = "window.traducir ? traducir(" + pares + "," + new JSONArray(textos)
-                + ") : Puente.fallo('no se pudo abrir el motor')";
-        if (web == null) {
-            enEspera = orden;
-            abrir();
+        Pedido pedido = new Pedido(idioma, textos, alTerminar, alFallar);
+        if (urgente) {
+            pedidos.addFirst(pedido);
         } else {
-            web.evaluateJavascript(orden, null);
+            pedidos.addLast(pedido);
         }
+        atender();
     }
 
     void cerrar() {
-        alTerminar = null;
-        alFallar = null;
+        pedidos.clear();
+        actual = null;
         if (web != null) {
             web.destroy();
             web = null;
         }
     }
 
+    private void atender() {
+        if (actual != null || pedidos.isEmpty()) {
+            return;
+        }
+        if (web == null) {
+            abrir();
+        }
+        if (!paginaLista) {
+            return;
+        }
+        actual = pedidos.removeFirst();
+        JSONArray pares = new JSONArray();
+        for (Modelo modelo : actual.idioma.modelos) {
+            pares.put(modelo.par);
+        }
+        web.evaluateJavascript("window.traducir ? traducir(" + pares + ","
+                + new JSONArray(actual.textos)
+                + ") : Puente.fallo('no se pudo abrir el motor')", null);
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private void abrir() {
+        paginaLista = false;
         web = new WebView(contexto);
         WebSettings ajustes = web.getSettings();
         ajustes.setJavaScriptEnabled(true);
@@ -92,14 +124,30 @@ final class Traductor {
     }
 
     private void terminar(List<String> traducidos, String fallo) {
-        Consumer<List<String>> terminar = alTerminar;
-        Consumer<String> fallar = alFallar;
-        alTerminar = null;
-        alFallar = null;
-        if (traducidos != null && terminar != null) {
-            terminar.accept(traducidos);
-        } else if (fallo != null && fallar != null) {
-            fallar.accept(fallo);
+        Pedido pedido = actual;
+        actual = null;
+        if (pedido != null) {
+            if (traducidos != null) {
+                pedido.alTerminar.accept(traducidos);
+            } else {
+                pedido.alFallar.accept(fallo);
+            }
+        }
+        atender();
+    }
+
+    private static final class Pedido {
+        final Idioma idioma;
+        final List<String> textos;
+        final Consumer<List<String>> alTerminar;
+        final Consumer<String> alFallar;
+
+        Pedido(Idioma idioma, List<String> textos,
+                Consumer<List<String>> alTerminar, Consumer<String> alFallar) {
+            this.idioma = idioma;
+            this.textos = textos;
+            this.alTerminar = alTerminar;
+            this.alFallar = alFallar;
         }
     }
 
@@ -132,10 +180,8 @@ final class Traductor {
     private final class Cliente extends WebViewClient {
         @Override
         public void onPageFinished(WebView vista, String direccion) {
-            if (enEspera != null) {
-                vista.evaluateJavascript(enEspera, null);
-                enEspera = null;
-            }
+            paginaLista = true;
+            atender();
         }
 
         @Override
