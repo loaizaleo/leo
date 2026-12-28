@@ -6,14 +6,13 @@ import android.util.Xml;
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -21,19 +20,20 @@ import java.util.List;
 
 /** Descarga y lee el RSS de una fuente. Es la única clase que usa internet. */
 final class Descargador {
+    /**
+     * Algunos sitios envían miles de noticias (TechNode, 12 MB). La descarga se corta
+     * al llegar a esta cantidad para no gastar datos móviles.
+     */
+    private static final int NOTICIAS_MAXIMAS = 30;
     private static final int ESPERA_MS = 20_000;
-    private static final int TAMANO_MAXIMO = 8 * 1024 * 1024;
     private static final int REDIRECCIONES_MAXIMAS = 3;
     /** Identificación genérica: sin ella Android enviaría el modelo del teléfono. */
-    private static final String AGENTE = "Mozilla/5.0 (compatible; LectorRSS/0.1)";
+    private static final String AGENTE = "Mozilla/5.0 (compatible; LectorRSS/0.2)";
 
     private Descargador() {}
 
     static List<Noticia> descargar(Fuente fuente) throws IOException, XmlPullParserException {
-        return leer(fuente, bajar(new URL(fuente.direccion)));
-    }
-
-    private static byte[] bajar(URL direccion) throws IOException {
+        URL direccion = new URL(fuente.rss);
         String sitio = direccion.getHost();
         for (int i = 0; i <= REDIRECCIONES_MAXIMAS; i++) {
             // Las redirecciones se revisan a mano para no salir nunca del sitio elegido.
@@ -46,7 +46,8 @@ final class Descargador {
                 conexion.setConnectTimeout(ESPERA_MS);
                 conexion.setReadTimeout(ESPERA_MS);
                 conexion.setRequestProperty("User-Agent", AGENTE);
-                conexion.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml");
+                conexion.setRequestProperty("Accept",
+                        "application/rss+xml, application/atom+xml, application/xml, text/xml");
                 int codigo = conexion.getResponseCode();
                 String destino = conexion.getHeaderField("Location");
                 if (codigo >= 300 && codigo < 400 && destino != null) {
@@ -56,9 +57,8 @@ final class Descargador {
                 if (codigo != HttpURLConnection.HTTP_OK) {
                     throw new IOException("el sitio respondió con el código " + codigo);
                 }
-                try (InputStream entrada = conexion.getInputStream()) {
-                    return leerTodo(entrada);
-                }
+                // Sin try-with-resources: cerrar la entrada descargaría el resto.
+                return leer(fuente, conexion.getInputStream());
             } finally {
                 conexion.disconnect();
             }
@@ -66,47 +66,53 @@ final class Descargador {
         throw new IOException("demasiadas redirecciones");
     }
 
-    private static byte[] leerTodo(InputStream entrada) throws IOException {
-        ByteArrayOutputStream salida = new ByteArrayOutputStream();
-        byte[] bloque = new byte[16 * 1024];
-        int leidos;
-        while ((leidos = entrada.read(bloque)) != -1) {
-            salida.write(bloque, 0, leidos);
-            if (salida.size() > TAMANO_MAXIMO) {
-                throw new IOException("respuesta demasiado grande");
-            }
-        }
-        return salida.toByteArray();
-    }
-
-    private static List<Noticia> leer(Fuente fuente, byte[] rss)
+    /** Lee RSS ("item", "pubDate") y Atom ("entry", "published" o "updated"). */
+    private static List<Noticia> leer(Fuente fuente, InputStream entrada)
             throws IOException, XmlPullParserException {
         XmlPullParser xml = Xml.newPullParser();
-        xml.setInput(new ByteArrayInputStream(rss), null);
+        xml.setInput(entrada, null);
         List<Noticia> noticias = new ArrayList<>();
         String titulo = null;
         String enlace = null;
         Instant fecha = null;
         int nivelNoticia = -1;
-        for (int e = xml.getEventType(); e != XmlPullParser.END_DOCUMENT; e = xml.next()) {
+        for (int e = xml.getEventType();
+                e != XmlPullParser.END_DOCUMENT && noticias.size() < NOTICIAS_MAXIMAS;
+                e = xml.next()) {
             if (e == XmlPullParser.START_TAG) {
-                if (xml.getName().equals("item")) {
+                String etiqueta = xml.getName();
+                if (nivelNoticia < 0 && (etiqueta.equals("item") || etiqueta.equals("entry"))) {
                     nivelNoticia = xml.getDepth();
                     titulo = null;
                     enlace = null;
                     fecha = null;
-                } else if (nivelNoticia > 0 && xml.getDepth() == nivelNoticia + 1
-                        && xml.getPrefix() == null) {
-                    switch (xml.getName()) {
+                } else if (nivelNoticia > 0 && xml.getDepth() == nivelNoticia + 1) {
+                    if (xml.getPrefix() != null) {
+                        continue;
+                    }
+                    switch (etiqueta) {
                         case "title":
-                            titulo = Html.fromHtml(xml.nextText(), Html.FROM_HTML_MODE_COMPACT)
+                            titulo = Html.fromHtml(leerTexto(xml), Html.FROM_HTML_MODE_COMPACT)
                                     .toString().trim();
                             break;
                         case "link":
-                            enlace = xml.nextText().trim();
+                            String href = xml.getAttributeValue(null, "href");
+                            String tipo = xml.getAttributeValue(null, "rel");
+                            if (href == null) {
+                                enlace = leerTexto(xml).trim();
+                            } else if (tipo == null || tipo.equals("alternate")) {
+                                enlace = href.trim();
+                            }
                             break;
                         case "pubDate":
-                            fecha = leerFecha(xml.nextText().trim());
+                        case "published":
+                            fecha = leerFecha(leerTexto(xml).trim());
+                            break;
+                        case "updated":
+                            Instant actualizada = leerFecha(leerTexto(xml).trim());
+                            if (fecha == null) {
+                                fecha = actualizada;
+                            }
                             break;
                         default:
                             break;
@@ -114,11 +120,8 @@ final class Descargador {
                 }
             } else if (e == XmlPullParser.END_TAG && xml.getDepth() == nivelNoticia) {
                 nivelNoticia = -1;
-                if (enlace != null && enlace.startsWith("http://")) {
-                    enlace = "https://" + enlace.substring("http://".length());
-                }
-                if (titulo != null && !titulo.isEmpty()
-                        && enlace != null && enlace.startsWith("https://")) {
+                enlace = limpiarEnlace(enlace);
+                if (titulo != null && !titulo.isEmpty() && enlace != null) {
                     noticias.add(new Noticia(fuente, titulo, enlace, fecha));
                 }
             }
@@ -126,11 +129,43 @@ final class Descargador {
         return noticias;
     }
 
+    /** Junta el texto de la etiqueta actual, aunque traiga otras etiquetas adentro. */
+    private static String leerTexto(XmlPullParser xml) throws IOException, XmlPullParserException {
+        int nivel = xml.getDepth();
+        StringBuilder texto = new StringBuilder();
+        while (xml.next() != XmlPullParser.END_TAG || xml.getDepth() > nivel) {
+            if (xml.getEventType() == XmlPullParser.TEXT) {
+                texto.append(xml.getText());
+            } else if (xml.getEventType() == XmlPullParser.END_DOCUMENT) {
+                break;
+            }
+        }
+        return texto.toString();
+    }
+
+    /** Quita las marcas de seguimiento "utm_" y descarta lo que no se pueda abrir con HTTPS. */
+    private static String limpiarEnlace(String enlace) {
+        if (enlace == null) {
+            return null;
+        }
+        if (enlace.startsWith("http://")) {
+            enlace = "https://" + enlace.substring("http://".length());
+        }
+        if (!enlace.startsWith("https://")) {
+            return null;
+        }
+        return enlace.replaceAll("(?<=[?&])utm_[^&#]*&?", "").replaceAll("[?&](?=#|$)", "");
+    }
+
     private static Instant leerFecha(String texto) {
         try {
             return ZonedDateTime.parse(texto, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
         } catch (DateTimeException e) {
-            return null;
+            try {
+                return OffsetDateTime.parse(texto).toInstant();
+            } catch (DateTimeException e2) {
+                return null;
+            }
         }
     }
 }

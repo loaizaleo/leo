@@ -3,6 +3,10 @@
     <string name="nombre_app">Lector de Leo</string>
     <string name="actualizar">Actualizar</string>
     <string name="descargando">Descargando noticias…</string>
-    <string name="ayuda">Toca una noticia para abrir el original. Para traducirla en Chrome: menú ⋮ → Traducir.</string>
+    <string name="resumen">%1$d noticias. Para traducir una en Chrome: menú ⋮ → Traducir.</string>
+    <string name="abrir_sitio">Abrir el sitio web</string>
+    <string name="sin_internet">sin internet o sitio no encontrado</string>
+    <string name="tardo">el sitio tardó demasiado</string>
+    <string name="rss_invalido">el sitio no envió un RSS válido</string>
     <string name="sin_navegador">No hay un navegador para abrir el enlace.</string>
 </resources>

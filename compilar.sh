@@ -17,7 +17,7 @@ mkdir -p "$SALIDA/gen" "$SALIDA/clases" "$SALIDA/dex"
 "$HERRAMIENTAS/aapt2" link "$SALIDA/res.zip" \
     -I "$PLATAFORMA" --manifest app/AndroidManifest.xml --java "$SALIDA/gen" \
     --min-sdk-version 30 --target-sdk-version 36 \
-    --version-code "$NUMERO" --version-name "0.1.$NUMERO" \
+    --version-code "$NUMERO" --version-name "0.2.$NUMERO" \
     -o "$SALIDA/base.apk"
 
 find app/java "$SALIDA/gen" -name '*.java' > "$SALIDA/fuentes.txt"
@@ -30,13 +30,18 @@ find "$SALIDA/clases" -name '*.class' > "$SALIDA/clases.txt"
 zip -qj "$SALIDA/base.apk" "$SALIDA/dex/classes.dex"
 "$HERRAMIENTAS/zipalign" -P 16 4 "$SALIDA/base.apk" "$SALIDA/alineado.apk"
 
-# Versión de prueba: la firma se crea en cada compilación y no se guarda.
-# Por eso hay que desinstalar la versión anterior antes de instalar una nueva.
-CLAVE="$(openssl rand -hex 16)"
-export CLAVE
-keytool -genkeypair -keystore "$SALIDA/firma.p12" -storetype PKCS12 \
-    -storepass:env CLAVE -alias prueba -keyalg RSA -keysize 3072 -validity 3650 \
-    -dname "CN=Lector de Leo (prueba)"
-"$HERRAMIENTAS/apksigner" sign --ks "$SALIDA/firma.p12" --ks-pass env:CLAVE \
+# FIRMA es la clave de la app en base64, guardada como secreto en GitHub. Con ella
+# Android acepta actualizar sin desinstalar. Si falta, se firma con una clave temporal.
+# La contraseña del archivo es pública a propósito: lo que se protege es la clave.
+if [ -n "${FIRMA:-}" ]; then
+    echo "Firma: fija"
+    base64 -d <<< "$FIRMA" > "$SALIDA/firma.p12"
+else
+    echo "Firma: temporal"
+    keytool -genkeypair -keystore "$SALIDA/firma.p12" -storetype PKCS12 \
+        -storepass lector-de-leo -alias lector -keyalg EC -groupname secp256r1 \
+        -validity 3650 -dname "CN=Lector de Leo (temporal)"
+fi
+"$HERRAMIENTAS/apksigner" sign --ks "$SALIDA/firma.p12" --ks-pass pass:lector-de-leo \
     --out "$SALIDA/lector-de-leo.apk" "$SALIDA/alineado.apk"
 rm "$SALIDA/firma.p12"
