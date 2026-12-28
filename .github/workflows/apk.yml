@@ -51,7 +51,7 @@ jobs:
         timeout-minutes: 8
         run: |
           df -h / && ls -l /dev/kvm
-          nohup "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 > emulador.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -dns-server 8.8.8.8,1.1.1.1 -gpu swiftshader_indirect -memory 4096 > emulador.log 2>&1 &
           EMULADOR=$!
           for _ in $(seq 80); do
             sleep 5

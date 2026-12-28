@@ -19,6 +19,8 @@ import android.widget.Toast;
 import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.IOException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -78,13 +80,26 @@ public final class MainActivity extends Activity {
                     nuevas = Descargador.descargar(fuente);
                     resultado = nuevas.size() + " noticias";
                 } catch (IOException | XmlPullParserException e) {
-                    resultado = "falló (" + e.getMessage() + ")";
+                    resultado = "falló (" + explicar(e) + ")";
                 }
                 List<Noticia> recibidas = nuevas;
                 String texto = resultado;
                 runOnUiThread(() -> mostrar(fuente, recibidas, texto));
             });
         }
+    }
+
+    private static String explicar(Exception e) {
+        if (e instanceof UnknownHostException) {
+            return "sin internet o sitio no encontrado";
+        }
+        if (e instanceof SocketTimeoutException) {
+            return "el sitio tardó demasiado";
+        }
+        if (e instanceof XmlPullParserException) {
+            return "el sitio no envió un RSS válido";
+        }
+        return e.getMessage();
     }
 
     /** Si una fuente falla, se conservan sus noticias anteriores. */

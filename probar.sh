@@ -3,6 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# El teléfono virtual tarda un poco en tener internet después de encender.
+for _ in $(seq 24); do
+    if adb shell dumpsys connectivity | grep -q '&VALIDATED'; then echo "Con internet"; break; fi
+    sleep 5
+done
+
 adb install salida/lector-de-leo.apk
 adb logcat -c
 adb shell am start -W -n io.github.loaizaleo.lector/.MainActivity
