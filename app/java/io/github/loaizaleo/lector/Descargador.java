@@ -34,10 +34,12 @@ final class Descargador {
      * al llegar a esta cantidad para no gastar datos móviles.
      */
     private static final int NOTICIAS_MAXIMAS = 30;
+    /** Letras que se guardan de cada artículo. */
+    private static final int TEXTO_MAXIMO = 30_000;
     private static final int ESPERA_MS = 20_000;
     private static final int REDIRECCIONES_MAXIMAS = 3;
     /** Identificación genérica: sin ella Android enviaría el modelo del teléfono. */
-    private static final String AGENTE = "Mozilla/5.0 (compatible; LectorRSS/0.3)";
+    private static final String AGENTE = "Mozilla/5.0 (compatible; LectorRSS/0.4)";
 
     private Descargador() {}
 
@@ -141,6 +143,7 @@ final class Descargador {
         String titulo = null;
         String enlace = null;
         Instant fecha = null;
+        String texto = "";
         int nivelNoticia = -1;
         for (int e = xml.getEventType();
                 e != XmlPullParser.END_DOCUMENT && noticias.size() < NOTICIAS_MAXIMAS;
@@ -152,8 +155,13 @@ final class Descargador {
                     titulo = null;
                     enlace = null;
                     fecha = null;
+                    texto = "";
                 } else if (nivelNoticia > 0 && xml.getDepth() == nivelNoticia + 1) {
                     if (xml.getPrefix() != null) {
+                        // "content:encoded" trae el artículo; las demás no hacen falta.
+                        if (etiqueta.equals("encoded")) {
+                            texto = masLargo(texto, sinFormato(leerTexto(xml)));
+                        }
                         continue;
                     }
                     switch (etiqueta) {
@@ -169,6 +177,11 @@ final class Descargador {
                             } else if (tipo == null || tipo.equals("alternate")) {
                                 enlace = href.trim();
                             }
+                            break;
+                        case "description":
+                        case "summary":
+                        case "content":
+                            texto = masLargo(texto, sinFormato(leerTexto(xml)));
                             break;
                         case "pubDate":
                         case "published":
@@ -188,11 +201,26 @@ final class Descargador {
                 nivelNoticia = -1;
                 enlace = limpiarEnlace(enlace);
                 if (titulo != null && !titulo.isEmpty() && enlace != null) {
-                    noticias.add(new Noticia(fuente, titulo, enlace, fecha));
+                    noticias.add(new Noticia(fuente, titulo, enlace, fecha, texto));
                 }
             }
         }
         return noticias;
+    }
+
+    private static String masLargo(String a, String b) {
+        return b.length() > a.length() ? b : a;
+    }
+
+    /** Pasa de HTML a texto simple, con un párrafo por línea y sin imágenes. */
+    private static String sinFormato(String html) {
+        String limpio = html.replaceAll("(?is)<(script|style)\\b.*?</\\1>", "");
+        String texto = Html.fromHtml(limpio, Html.FROM_HTML_MODE_COMPACT).toString()
+                .replace("\uFFFC", "")
+                .replaceAll("[ \\t\\u00A0]+", " ")
+                .replaceAll("\\s*\\n\\s*", "\n")
+                .trim();
+        return texto.length() > TEXTO_MAXIMO ? texto.substring(0, TEXTO_MAXIMO) + "…" : texto;
     }
 
     /** Junta el texto de la etiqueta actual, aunque traiga otras etiquetas adentro. */
