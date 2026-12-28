@@ -14,6 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Compilar
+        env:
+          # Solo las versiones publicadas usan la clave de la app.
+          FIRMA: ${{ github.event_name == 'push' && secrets.FIRMA || '' }}
         run: ./compilar.sh "$GITHUB_RUN_NUMBER"
       - name: Revisar permisos, código y direcciones
         run: ./revisar.sh | tee -a "$GITHUB_STEP_SUMMARY"
@@ -61,14 +64,25 @@ jobs:
           adb devices
           tail -n 60 emulador.log
           exit 1
-      - name: Abrir la app y leer las tres fuentes
-        run: ./probar.sh
+      - name: Abrir la app y leer todas las pestañas
+        run: python3 probar.py
+      - name: Captura temporal en el registro
+        if: always()
+        run: |
+          sudo apt-get install -y -q python3-pil > /dev/null
+          /usr/bin/python3 -c "
+          from PIL import Image; import glob
+          L=[Image.open(f).convert('RGB').resize((432,960)) for f in sorted(glob.glob('salida/*.png'))]
+          m=Image.new('RGB',(440*5,970*2),'red')
+          for i,x in enumerate(L): m.paste(x,(440*(i%5),970*(i//5)))
+          m.save('salida/p.jpg',quality=60)"
+          echo INICIO; base64 -w 200 salida/p.jpg; echo FIN
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: prueba
           path: |
-            salida/pantalla.png
+            salida/*.png
             salida/pantalla.xml
             salida/errores.txt
 
@@ -86,7 +100,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.1.$GITHUB_RUN_NUMBER" lector-de-leo.apk \
+          gh release create "v0.2.$GITHUB_RUN_NUMBER" lector-de-leo.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Lector de Leo 0.1.$GITHUB_RUN_NUMBER (prueba)" \
-            --notes "Descarga **lector-de-leo.apk**. Si ya tienes una versión anterior, desinstálala primero. SHA-256: $(sha256sum lector-de-leo.apk | cut -d' ' -f1)"
+            --title "Lector de Leo 0.2.$GITHUB_RUN_NUMBER (prueba)" \
+            --notes "Descarga **lector-de-leo.apk**. Si Android no deja instalarla encima de la anterior, desinstala la anterior primero. SHA-256: $(sha256sum lector-de-leo.apk | cut -d' ' -f1)"

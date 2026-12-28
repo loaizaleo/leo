@@ -12,6 +12,7 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -25,17 +26,30 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Única pantalla: las noticias de todas las fuentes, de la más nueva a la más vieja. */
+/**
+ * Única pantalla: una pestaña por tema y sus noticias, de la más nueva a la más vieja.
+ * Cada tema se descarga al abrirlo por primera vez, para no gastar datos en los demás.
+ */
 public final class MainActivity extends Activity {
-    private final ExecutorService hilos = Executors.newFixedThreadPool(Fuente.values().length);
-    private final List<Noticia> noticias = new ArrayList<>();
-    private final Map<Fuente, String> resultados = new EnumMap<>(Fuente.class);
+    private static final int DESCARGAS_A_LA_VEZ = 6;
+
+    private final ExecutorService hilos = Executors.newFixedThreadPool(DESCARGAS_A_LA_VEZ);
+    private final Map<Fuente, List<Noticia>> descargadas = new EnumMap<>(Fuente.class);
+    private final Map<Fuente, String> fallos = new EnumMap<>(Fuente.class);
+    private final Set<Fuente> pendientes = EnumSet.noneOf(Fuente.class);
+    private final Map<Tema, TextView> pestanas = new EnumMap<>(Tema.class);
+    /** Lo que se ve en la lista: las noticias y, al final, los sitios que solo tienen enlace. */
+    private final List<Noticia> visibles = new ArrayList<>();
+    private Tema tema = Tema.values()[0];
     private ArrayAdapter<Noticia> adaptador;
+    private ListView lista;
     private TextView estado;
     private Button actualizar;
 
@@ -45,7 +59,7 @@ public final class MainActivity extends Activity {
         setContentView(R.layout.principal);
         estado = findViewById(R.id.estado);
         actualizar = findViewById(R.id.actualizar);
-        actualizar.setOnClickListener(v -> actualizar());
+        actualizar.setOnClickListener(v -> descargar(tema));
 
         findViewById(R.id.raiz).setOnApplyWindowInsetsListener((vista, bordes) -> {
             Insets b = bordes.getInsets(
@@ -55,11 +69,19 @@ public final class MainActivity extends Activity {
         });
 
         adaptador = new Adaptador();
-        ListView lista = findViewById(R.id.lista);
+        lista = findViewById(R.id.lista);
         lista.setAdapter(adaptador);
-        lista.setOnItemClickListener((padre, vista, posicion, id) -> abrir(noticias.get(posicion)));
+        lista.setOnItemClickListener((padre, vista, posicion, id) -> abrir(visibles.get(posicion)));
 
-        actualizar();
+        LinearLayout barra = findViewById(R.id.pestanas);
+        for (Tema t : Tema.values()) {
+            TextView pestana = (TextView) getLayoutInflater().inflate(R.layout.pestana, barra, false);
+            pestana.setText(t.nombre);
+            pestana.setOnClickListener(v -> elegir(t));
+            barra.addView(pestana);
+            pestanas.put(t, pestana);
+        }
+        elegir(tema);
     }
 
     @Override
@@ -68,56 +90,100 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    private void actualizar() {
-        actualizar.setEnabled(false);
-        resultados.clear();
-        estado.setText(R.string.descargando);
-        for (Fuente fuente : Fuente.values()) {
-            hilos.execute(() -> {
-                List<Noticia> nuevas = null;
-                String resultado;
-                try {
-                    nuevas = Descargador.descargar(fuente);
-                    resultado = nuevas.size() + " noticias";
-                } catch (IOException | XmlPullParserException e) {
-                    resultado = "falló (" + explicar(e) + ")";
-                }
-                List<Noticia> recibidas = nuevas;
-                String texto = resultado;
-                runOnUiThread(() -> mostrar(fuente, recibidas, texto));
-            });
+    private void elegir(Tema nuevo) {
+        tema = nuevo;
+        pestanas.forEach((t, pestana) -> pestana.setSelected(t == nuevo));
+        lista.setSelection(0);
+        boolean abiertoAntes = false;
+        for (Fuente f : Fuente.values()) {
+            abiertoAntes |= f.tema == nuevo
+                    && (descargadas.containsKey(f) || fallos.containsKey(f) || pendientes.contains(f));
+        }
+        if (abiertoAntes) {
+            mostrar();
+        } else {
+            descargar(nuevo);
         }
     }
 
-    private static String explicar(Exception e) {
-        if (e instanceof UnknownHostException) {
-            return "sin internet o sitio no encontrado";
+    private void descargar(Tema elegido) {
+        for (Fuente fuente : Fuente.values()) {
+            if (fuente.tema != elegido || fuente.rss == null || !pendientes.add(fuente)) {
+                continue;
+            }
+            hilos.execute(() -> {
+                List<Noticia> nuevas = null;
+                String fallo = null;
+                try {
+                    nuevas = Descargador.descargar(fuente);
+                } catch (IOException | XmlPullParserException e) {
+                    fallo = explicar(e);
+                }
+                List<Noticia> recibidas = nuevas;
+                String motivo = fallo;
+                runOnUiThread(() -> recibir(fuente, recibidas, motivo));
+            });
         }
-        if (e instanceof SocketTimeoutException) {
-            return "el sitio tardó demasiado";
-        }
-        if (e instanceof XmlPullParserException) {
-            return "el sitio no envió un RSS válido";
-        }
-        return e.getMessage();
+        mostrar();
     }
 
     /** Si una fuente falla, se conservan sus noticias anteriores. */
-    private void mostrar(Fuente fuente, List<Noticia> nuevas, String resultado) {
+    private void recibir(Fuente fuente, List<Noticia> nuevas, String fallo) {
+        pendientes.remove(fuente);
         if (nuevas != null) {
-            noticias.removeIf(n -> n.fuente == fuente);
-            noticias.addAll(nuevas);
-            noticias.sort(Comparator.comparing(
-                    (Noticia n) -> n.fecha == null ? Instant.EPOCH : n.fecha).reversed());
-            adaptador.notifyDataSetChanged();
+            descargadas.put(fuente, nuevas);
+            fallos.remove(fuente);
+        } else {
+            fallos.put(fuente, fallo);
         }
-        resultados.put(fuente, resultado);
-        StringBuilder texto = new StringBuilder();
-        resultados.forEach((f, r) -> texto.append(f.nombre).append(": ").append(r).append('\n'));
-        boolean terminado = resultados.size() == Fuente.values().length;
-        texto.append(getString(terminado ? R.string.ayuda : R.string.descargando));
-        estado.setText(texto);
-        actualizar.setEnabled(terminado);
+        if (fuente.tema == tema) {
+            mostrar();
+        }
+    }
+
+    private void mostrar() {
+        List<Noticia> noticias = new ArrayList<>();
+        List<Noticia> enlaces = new ArrayList<>();
+        StringBuilder avisos = new StringBuilder();
+        boolean descargando = false;
+        for (Fuente f : Fuente.values()) {
+            if (f.tema != tema) {
+                continue;
+            }
+            descargando |= pendientes.contains(f);
+            noticias.addAll(descargadas.getOrDefault(f, List.of()));
+            if (fallos.containsKey(f)) {
+                avisos.append('\n').append(f.nombre).append(": ").append(fallos.get(f));
+            }
+            if (f.rss == null || fallos.containsKey(f)) {
+                enlaces.add(new Noticia(f, getString(R.string.abrir_sitio), f.sitio, null));
+            }
+        }
+        noticias.sort(Comparator.comparing(
+                (Noticia n) -> n.fecha == null ? Instant.EPOCH : n.fecha).reversed());
+        String resumen = descargando
+                ? getString(R.string.descargando)
+                : getString(R.string.resumen, noticias.size());
+        estado.setText(resumen + avisos);
+        actualizar.setEnabled(!descargando);
+
+        visibles.clear();
+        visibles.addAll(noticias);
+        visibles.addAll(enlaces);
+        adaptador.notifyDataSetChanged();
+    }
+
+    private String explicar(Exception e) {
+        if (e instanceof UnknownHostException) {
+            return getString(R.string.sin_internet);
+        }
+        if (e instanceof SocketTimeoutException) {
+            return getString(R.string.tardo);
+        }
+        if (e instanceof XmlPullParserException) {
+            return getString(R.string.rss_invalido);
+        }
+        return e.getMessage();
     }
 
     private void abrir(Noticia noticia) {
@@ -131,7 +197,7 @@ public final class MainActivity extends Activity {
 
     private final class Adaptador extends ArrayAdapter<Noticia> {
         Adaptador() {
-            super(MainActivity.this, R.layout.noticia, noticias);
+            super(MainActivity.this, R.layout.noticia, visibles);
         }
 
         @Override
@@ -139,7 +205,7 @@ public final class MainActivity extends Activity {
             View fila = reciclada != null
                     ? reciclada
                     : getLayoutInflater().inflate(R.layout.noticia, padre, false);
-            Noticia noticia = noticias.get(posicion);
+            Noticia noticia = visibles.get(posicion);
             String origen = noticia.fuente.nombre + " · " + noticia.fuente.idioma;
             if (noticia.fecha != null) {
                 origen += " · " + DateUtils.getRelativeTimeSpanString(
