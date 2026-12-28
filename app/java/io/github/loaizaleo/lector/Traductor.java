@@ -57,7 +57,8 @@ final class Traductor {
         for (Modelo modelo : idioma.modelos) {
             pares.put(modelo.par);
         }
-        String orden = "traducir(" + pares + "," + new JSONArray(textos) + ")";
+        String orden = "window.traducir ? traducir(" + pares + "," + new JSONArray(textos)
+                + ") : Puente.fallo('no se pudo abrir el motor')";
         if (web == null) {
             enEspera = orden;
             abrir();

@@ -104,7 +104,12 @@ def probar_traduccion(tema):
             for traducido, original in pares:
                 print(f"  {original}\n    -> {traducido}")
             return
-    print(adb("logcat", "-d", "-t", "200", "chromium:V", "AndroidRuntime:E", "*:S"))
+    print("Pantalla:", [t for _, t in textos if t][:20])
+    with open(SALIDA / "traducida-fallo.png", "wb") as f:
+        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=True)
+    print(adb("shell", "free", "-m"))
+    print("\n".join(l for l in adb("logcat", "-d").splitlines()
+                    if re.search(r"chromium|WebView|cr_|lowmemory|lector", l))[-9000:])
     sys.exit(f"{tema}: no se tradujo")
 
 
