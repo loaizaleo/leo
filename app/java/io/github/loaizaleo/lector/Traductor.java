@@ -3,6 +3,8 @@ package io.github.loaizaleo.lector;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
@@ -84,7 +86,7 @@ final class Traductor {
         ajustes.setBlockNetworkLoads(true);
         ajustes.setAllowContentAccess(false);
         ajustes.setAllowFileAccess(false);
-        web.addJavascriptInterface(new Puente(web), "Puente");
+        web.addJavascriptInterface(new Puente(), "Puente");
         web.setWebViewClient(new Cliente());
         web.loadUrl("https://" + SITIO + "/index.html");
     }
@@ -103,11 +105,8 @@ final class Traductor {
 
     /** Lo único que la página del motor puede pedirle a la app. */
     private final class Puente {
-        private final WebView origen;
-
-        Puente(WebView origen) {
-            this.origen = origen;
-        }
+        /** WebView.post no sirve aquí: en una vista oculta los mensajes nunca llegan. */
+        private final Handler principal = new Handler(Looper.getMainLooper());
 
         @JavascriptInterface
         public void listo(String json) {
@@ -121,12 +120,12 @@ final class Traductor {
                 fallo(e.getMessage());
                 return;
             }
-            origen.post(() -> terminar(traducidos, null));
+            principal.post(() -> terminar(traducidos, null));
         }
 
         @JavascriptInterface
         public void fallo(String motivo) {
-            origen.post(() -> terminar(null, motivo));
+            principal.post(() -> terminar(null, motivo));
         }
     }
 

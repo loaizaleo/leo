@@ -65,7 +65,7 @@ jobs:
           tail -n 60 emulador.log
           exit 1
       - name: Abrir la app y leer todas las pestañas
-        run: python3 probar.py --rapido
+        run: python3 probar.py
       - name: Captura temporal en el registro
         if: always()
         run: |

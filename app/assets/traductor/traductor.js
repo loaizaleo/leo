@@ -31,7 +31,6 @@ max-length-factor: 2.0
 
 async function bytes(ruta) {
   const respuesta = await fetch(ruta);
-  console.log('TEMP recibido', ruta);
   if (!respuesta.ok) throw new Error(`falta ${ruta}`);
   return respuesta.arrayBuffer();
 }
@@ -50,7 +49,6 @@ const motor = new Promise((resolver, rechazar) => {
       return {};
     },
     onRuntimeInitialized() {
-      console.log('TEMP motor listo', Module.HEAP8.length);
       resolver(new Module.BlockingService({cacheSize: 0}));
     },
   };
@@ -96,7 +94,6 @@ async function traducir(pares, textos) {
     const servicio = await motor;
     const modelos = [];
     for (const par of pares) modelos.push(await cargar(par));
-    console.log('TEMP modelos listos', Module.HEAP8.length);
     const entrada = new Module.VectorString();
     const opciones = new Module.VectorResponseOptions();
     for (const texto of textos) {
@@ -106,7 +103,6 @@ async function traducir(pares, textos) {
     const respuestas = modelos.length > 1
       ? servicio.translateViaPivoting(...modelos, entrada, opciones)
       : servicio.translate(...modelos, entrada, opciones);
-    console.log('TEMP traducido', Module.HEAP8.length);
     const traducidos = textos.map((_, i) => respuestas.get(i).getTranslatedText());
     respuestas.delete();
     entrada.delete();
