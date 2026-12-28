@@ -47,6 +47,13 @@ jobs:
           timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
       - name: Abrir la app y leer las tres fuentes
         run: ./probar.sh
+      - name: Captura temporal en el registro
+        if: always()
+        run: |
+          python3 -c "import PIL" 2>/dev/null || sudo apt-get install -y -q python3-pil > /dev/null
+          python3 -c "from PIL import Image; i=Image.open('salida/pantalla.png').convert('RGB'); i.thumbnail((700,1500)); i.save('salida/p.jpg',quality=75)"
+          sed 's/></>\n</g' salida/pantalla.xml | grep -oE 'text="[^"]+"' | head -40
+          echo INICIO; base64 -w 200 salida/p.jpg; echo FIN
       - uses: actions/upload-artifact@v4
         if: always()
         with:
