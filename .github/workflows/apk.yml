@@ -89,7 +89,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.4.$GITHUB_RUN_NUMBER" lector-de-leo.apk \
+          gh release create "v0.5.$GITHUB_RUN_NUMBER" lector-de-leo.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Lector de Leo 0.4.$GITHUB_RUN_NUMBER (prueba)" \
+            --title "Lector de Leo 0.5.$GITHUB_RUN_NUMBER (prueba)" \
             --notes "Descarga **lector-de-leo.apk**. Si Android no deja instalarla encima de la anterior, desinstala la anterior primero. SHA-256: $(sha256sum lector-de-leo.apk | cut -d' ' -f1)"

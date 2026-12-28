@@ -108,21 +108,25 @@ final class Almacen {
         return lista;
     }
 
+    void borrar(Fuente fuente) {
+        new AtomicFile(archivo(fuente)).delete();
+    }
+
     /** Cuándo se guardó, en milisegundos; 0 si no hay nada de esa fuente. */
     long guardadaEn(Fuente fuente) {
         return archivo(fuente).lastModified();
     }
 
     private File archivo(Fuente fuente) {
-        return new File(noticias, fuente.name() + ".json");
+        return new File(noticias, fuente.id + ".json");
     }
 
-    private static String leer(File archivo) throws IOException {
+    static String leer(File archivo) throws IOException {
         return new String(new AtomicFile(archivo).readFully(), StandardCharsets.UTF_8);
     }
 
     /** Si algo falla a mitad de camino, queda la versión anterior. */
-    private static synchronized void escribir(File archivo, String texto) throws IOException {
+    static synchronized void escribir(File archivo, String texto) throws IOException {
         AtomicFile atomico = new AtomicFile(archivo);
         FileOutputStream salida = atomico.startWrite();
         try {

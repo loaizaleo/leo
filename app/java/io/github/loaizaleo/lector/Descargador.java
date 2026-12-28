@@ -39,13 +39,41 @@ final class Descargador {
     private static final int ESPERA_MS = 20_000;
     private static final int REDIRECCIONES_MAXIMAS = 3;
     /** Identificación genérica: sin ella Android enviaría el modelo del teléfono. */
-    private static final String AGENTE = "Mozilla/5.0 (compatible; LectorRSS/0.4)";
+    private static final String AGENTE = "Mozilla/5.0 (compatible; LectorRSS/0.5)";
+
+    private static final String ACEPTA_RSS =
+            "application/rss+xml, application/atom+xml, application/xml, text/xml";
 
     private Descargador() {}
 
+    /** Una página o un RSS que todavía no es una fuente, leído hasta cierto tamaño. */
+    static final class Pagina {
+        /** Donde terminó después de las redirecciones. */
+        final String direccion;
+        final byte[] contenido;
+
+        Pagina(String direccion, byte[] contenido) {
+            this.direccion = direccion;
+            this.contenido = contenido;
+        }
+    }
+
+    /**
+     * Abre una dirección que escribió la persona. A diferencia de las descargas normales,
+     * acepta que lleve a otro sitio, como de "ejemplo.com" a "www.ejemplo.com".
+     */
+    static Pagina explorar(String direccion, int maximo) throws IOException {
+        HttpURLConnection conexion = abrir(direccion, ACEPTA_RSS + ", text/html", false);
+        try {
+            return new Pagina(conexion.getURL().toString(),
+                    conexion.getInputStream().readNBytes(maximo));
+        } finally {
+            conexion.disconnect();
+        }
+    }
+
     static List<Noticia> descargar(Fuente fuente) throws IOException, XmlPullParserException {
-        HttpURLConnection conexion = abrir(fuente.rss,
-                "application/rss+xml, application/atom+xml, application/xml, text/xml");
+        HttpURLConnection conexion = abrir(fuente.rss, ACEPTA_RSS, true);
         try {
             // Sin try-with-resources: cerrar la entrada descargaría el resto.
             return leer(fuente, conexion.getInputStream());
@@ -61,7 +89,7 @@ final class Descargador {
     static void descargar(String direccion, String huella, File destino, LongConsumer avance)
             throws IOException {
         File temporal = new File(destino.getPath() + ".tmp");
-        HttpURLConnection conexion = abrir(direccion, "*/*");
+        HttpURLConnection conexion = abrir(direccion, "*/*", true);
         try {
             MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
             try (InputStream entrada = new GZIPInputStream(
@@ -100,12 +128,16 @@ final class Descargador {
         };
     }
 
-    private static HttpURLConnection abrir(String texto, String acepta) throws IOException {
+    private static HttpURLConnection abrir(String texto, String acepta, boolean mismoSitio)
+            throws IOException {
         URL direccion = new URL(texto);
         String sitio = direccion.getHost();
         for (int i = 0; i <= REDIRECCIONES_MAXIMAS; i++) {
             // Las redirecciones se revisan a mano para no salir nunca del sitio elegido.
-            if (!direccion.getProtocol().equals("https") || !direccion.getHost().equals(sitio)) {
+            if (!direccion.getProtocol().equals("https")) {
+                throw new IOException("el sitio no usa una conexión segura (HTTPS)");
+            }
+            if (mismoSitio && !direccion.getHost().equals(sitio)) {
                 throw new IOException("redirige a otro sitio: " + direccion.getHost());
             }
             HttpURLConnection conexion = (HttpURLConnection) direccion.openConnection();
@@ -224,7 +256,7 @@ final class Descargador {
     }
 
     /** Junta el texto de la etiqueta actual, aunque traiga otras etiquetas adentro. */
-    private static String leerTexto(XmlPullParser xml) throws IOException, XmlPullParserException {
+    static String leerTexto(XmlPullParser xml) throws IOException, XmlPullParserException {
         int nivel = xml.getDepth();
         StringBuilder texto = new StringBuilder();
         while (xml.next() != XmlPullParser.END_TAG || xml.getDepth() > nivel) {

@@ -20,14 +20,29 @@
             android:fontFamily="serif"
             android:text="@string/nombre_app"
             android:textColor="@color/texto"
-            android:textSize="26sp"
+            android:maxLines="1"
+            android:textSize="22sp"
             android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/fuentes"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:minHeight="48dp"
+            android:paddingHorizontal="8dp"
+            android:text="@string/fuentes"
+            android:textAllCaps="false"
+            android:textColor="@color/acento" />
 
         <Button
             android:id="@+id/actualizar"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:paddingHorizontal="8dp"
             android:minHeight="48dp"
             android:text="@string/actualizar"
             android:textAllCaps="false"

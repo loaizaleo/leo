@@ -28,6 +28,16 @@
             android:textSize="24sp"
             android:textStyle="bold" />
 
+        <TextView
+            android:id="@+id/falta_idioma"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/falta_idioma"
+            android:textColor="@color/acento"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
         <Button
             android:id="@+id/cambiar_idioma"
             style="?android:attr/borderlessButtonStyle"
