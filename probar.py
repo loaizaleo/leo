@@ -33,13 +33,18 @@ def bordes(nodo):
     return [int(n) for n in re.findall(r"\d+", nodo.get("bounds"))]
 
 
+def tocar(nodo):
+    x1, y1, x2, y2 = bordes(nodo)
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+
+
 def tocar_pestana(tema):
     for _ in range(6):
         nodos = pantalla()
         pestana = next((n for n in nodos if n.get("text") == tema), None)
         x1, y1, x2, y2 = bordes(pestana) if pestana is not None else (0, 0, 0, 0)
         if x2 - x1 > 60:
-            adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+            tocar(pestana)
             return
         barra = next(n for n in nodos if n.get("class") == "android.widget.HorizontalScrollView")
         x1, y1, x2, y2 = bordes(barra)
@@ -76,6 +81,38 @@ for numero, tema in enumerate(TEMAS, 1):
         subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=True)
     if not re.match(r"[1-9]\d* noticias", texto):
         vacias.append(tema)
+
+
+def probar_traduccion(tema):
+    """Descarga los idiomas de la pestaña y espera a que aparezcan titulares traducidos."""
+    tocar_pestana(tema)
+    time.sleep(2)
+    boton = next((n for n in pantalla() if n.get("resource-id") == f"{APP}:id/traducir"), None)
+    if boton is None:
+        sys.exit(f"{tema}: no aparece el botón para traducir")
+    print(f"{tema}: {boton.get('text')}", flush=True)
+    tocar(boton)
+    time.sleep(1)
+    tocar(next(n for n in pantalla() if n.get("resource-id") == "android:id/button1"))
+    inicio = time.time()
+    while time.time() - inicio < 240:
+        time.sleep(3)
+        textos = [(n.get("resource-id").split("/")[-1], n.get("text")) for n in pantalla()]
+        pares = [(textos[i - 1][1], t) for i, (r, t) in enumerate(textos) if r == "original"]
+        if len(pares) >= 3:
+            print(f"{tema}: traducido a los {time.time() - inicio:.0f} s")
+            for traducido, original in pares:
+                print(f"  {original}\n    -> {traducido}")
+            return
+    print(adb("logcat", "-d", "-t", "200", "chromium:V", "AndroidRuntime:E", "*:S"))
+    sys.exit(f"{tema}: no se tradujo")
+
+
+traduccion = ["Rusia", "China y Asia"]
+for tema in traduccion:
+    probar_traduccion(tema)
+    with open(SALIDA / f"traducida-{traduccion.index(tema)}.png", "wb") as f:
+        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=True)
 
 errores = adb("logcat", "-d", "-s", "AndroidRuntime:E")
 (SALIDA / "errores.txt").write_text(errores)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Crea el APK solo con las herramientas oficiales de Android: no descarga nada
-# ni agrega librerías de terceros.
+# Crea el APK solo con las herramientas oficiales de Android y no descarga nada. Lo único
+# de terceros es el motor de traducción: ver app/assets/traductor/LICENCIA.txt.
 #   Uso: ./compilar.sh <número de versión>
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -15,9 +15,9 @@ mkdir -p "$SALIDA/gen" "$SALIDA/clases" "$SALIDA/dex"
 
 "$HERRAMIENTAS/aapt2" compile --dir app/res -o "$SALIDA/res.zip"
 "$HERRAMIENTAS/aapt2" link "$SALIDA/res.zip" \
-    -I "$PLATAFORMA" --manifest app/AndroidManifest.xml --java "$SALIDA/gen" \
+    -I "$PLATAFORMA" -A app/assets --manifest app/AndroidManifest.xml --java "$SALIDA/gen" \
     --min-sdk-version 30 --target-sdk-version 36 \
-    --version-code "$NUMERO" --version-name "0.2.$NUMERO" \
+    --version-code "$NUMERO" --version-name "0.3.$NUMERO" \
     -o "$SALIDA/base.apk"
 
 find app/java "$SALIDA/gen" -name '*.java' > "$SALIDA/fuentes.txt"

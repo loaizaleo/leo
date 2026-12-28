@@ -6,10 +6,17 @@ import android.util.Xml;
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.math.BigInteger;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -17,8 +24,10 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.LongConsumer;
+import java.util.zip.GZIPInputStream;
 
-/** Descarga y lee el RSS de una fuente. Es la única clase que usa internet. */
+/** Descarga las noticias y los modelos de idiomas. Es la única clase que usa internet. */
 final class Descargador {
     /**
      * Algunos sitios envían miles de noticias (TechNode, 12 MB). La descarga se corta
@@ -28,12 +37,69 @@ final class Descargador {
     private static final int ESPERA_MS = 20_000;
     private static final int REDIRECCIONES_MAXIMAS = 3;
     /** Identificación genérica: sin ella Android enviaría el modelo del teléfono. */
-    private static final String AGENTE = "Mozilla/5.0 (compatible; LectorRSS/0.2)";
+    private static final String AGENTE = "Mozilla/5.0 (compatible; LectorRSS/0.3)";
 
     private Descargador() {}
 
     static List<Noticia> descargar(Fuente fuente) throws IOException, XmlPullParserException {
-        URL direccion = new URL(fuente.rss);
+        HttpURLConnection conexion = abrir(fuente.rss,
+                "application/rss+xml, application/atom+xml, application/xml, text/xml");
+        try {
+            // Sin try-with-resources: cerrar la entrada descargaría el resto.
+            return leer(fuente, conexion.getInputStream());
+        } finally {
+            conexion.disconnect();
+        }
+    }
+
+    /**
+     * Descarga y descomprime un archivo de un modelo. Solo le da su nombre final si su
+     * huella SHA-256 es la esperada; si no, lo borra.
+     */
+    static void descargar(String direccion, String huella, File destino, LongConsumer avance)
+            throws IOException {
+        File temporal = new File(destino.getPath() + ".tmp");
+        HttpURLConnection conexion = abrir(direccion, "*/*");
+        try {
+            MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
+            try (InputStream entrada = new GZIPInputStream(
+                            contar(conexion.getInputStream(), avance));
+                    OutputStream salida = new FileOutputStream(temporal)) {
+                byte[] bloque = new byte[64 * 1024];
+                int leidos;
+                while ((leidos = entrada.read(bloque)) != -1) {
+                    sha256.update(bloque, 0, leidos);
+                    salida.write(bloque, 0, leidos);
+                }
+            }
+            String obtenida = String.format("%064x", new BigInteger(1, sha256.digest()));
+            if (!obtenida.equals(huella) || !temporal.renameTo(destino)) {
+                throw new IOException("el archivo de idioma llegó dañado");
+            }
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        } finally {
+            conexion.disconnect();
+            temporal.delete();
+        }
+    }
+
+    /** Avisa cuántos bytes van llegando por internet, antes de descomprimir. */
+    private static InputStream contar(InputStream entrada, LongConsumer avance) {
+        return new FilterInputStream(entrada) {
+            @Override
+            public int read(byte[] bloque, int inicio, int largo) throws IOException {
+                int leidos = super.read(bloque, inicio, largo);
+                if (leidos > 0) {
+                    avance.accept(leidos);
+                }
+                return leidos;
+            }
+        };
+    }
+
+    private static HttpURLConnection abrir(String texto, String acepta) throws IOException {
+        URL direccion = new URL(texto);
         String sitio = direccion.getHost();
         for (int i = 0; i <= REDIRECCIONES_MAXIMAS; i++) {
             // Las redirecciones se revisan a mano para no salir nunca del sitio elegido.
@@ -41,27 +107,27 @@ final class Descargador {
                 throw new IOException("redirige a otro sitio: " + direccion.getHost());
             }
             HttpURLConnection conexion = (HttpURLConnection) direccion.openConnection();
+            conexion.setInstanceFollowRedirects(false);
+            conexion.setConnectTimeout(ESPERA_MS);
+            conexion.setReadTimeout(ESPERA_MS);
+            conexion.setRequestProperty("User-Agent", AGENTE);
+            conexion.setRequestProperty("Accept", acepta);
+            int codigo;
             try {
-                conexion.setInstanceFollowRedirects(false);
-                conexion.setConnectTimeout(ESPERA_MS);
-                conexion.setReadTimeout(ESPERA_MS);
-                conexion.setRequestProperty("User-Agent", AGENTE);
-                conexion.setRequestProperty("Accept",
-                        "application/rss+xml, application/atom+xml, application/xml, text/xml");
-                int codigo = conexion.getResponseCode();
-                String destino = conexion.getHeaderField("Location");
-                if (codigo >= 300 && codigo < 400 && destino != null) {
-                    direccion = new URL(direccion, destino);
-                    continue;
-                }
-                if (codigo != HttpURLConnection.HTTP_OK) {
-                    throw new IOException("el sitio respondió con el código " + codigo);
-                }
-                // Sin try-with-resources: cerrar la entrada descargaría el resto.
-                return leer(fuente, conexion.getInputStream());
-            } finally {
+                codigo = conexion.getResponseCode();
+            } catch (IOException e) {
                 conexion.disconnect();
+                throw e;
             }
+            if (codigo == HttpURLConnection.HTTP_OK) {
+                return conexion;
+            }
+            String destino = conexion.getHeaderField("Location");
+            conexion.disconnect();
+            if (codigo < 300 || codigo >= 400 || destino == null) {
+                throw new IOException("el sitio respondió con el código " + codigo);
+            }
+            direccion = new URL(direccion, destino);
         }
         throw new IOException("demasiadas redirecciones");
     }

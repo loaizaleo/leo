@@ -1,6 +1,7 @@
 package io.github.loaizaleo.lector;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Insets;
@@ -19,6 +20,7 @@ import android.widget.Toast;
 
 import org.xmlpull.v1.XmlPullParserException;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
@@ -27,11 +29,13 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Única pantalla: una pestaña por tema y sus noticias, de la más nueva a la más vieja.
@@ -39,6 +43,8 @@ import java.util.concurrent.Executors;
  */
 public final class MainActivity extends Activity {
     private static final int DESCARGAS_A_LA_VEZ = 6;
+    /** Pocos por vez, para que los primeros aparezcan pronto. */
+    private static final int TITULARES_POR_TANDA = 6;
 
     private final ExecutorService hilos = Executors.newFixedThreadPool(DESCARGAS_A_LA_VEZ);
     private final Map<Fuente, List<Noticia>> descargadas = new EnumMap<>(Fuente.class);
@@ -47,11 +53,17 @@ public final class MainActivity extends Activity {
     private final Map<Tema, TextView> pestanas = new EnumMap<>(Tema.class);
     /** Lo que se ve en la lista: las noticias y, al final, los sitios que solo tienen enlace. */
     private final List<Noticia> visibles = new ArrayList<>();
+    /** Titular original y su versión en español. */
+    private final Map<String, String> traducciones = new HashMap<>();
     private Tema tema = Tema.values()[0];
+    private File carpetaModelos;
+    private Traductor traductor;
+    private boolean descargandoIdiomas;
     private ArrayAdapter<Noticia> adaptador;
     private ListView lista;
     private TextView estado;
     private Button actualizar;
+    private Button traducir;
 
     @Override
     protected void onCreate(Bundle guardado) {
@@ -60,6 +72,10 @@ public final class MainActivity extends Activity {
         estado = findViewById(R.id.estado);
         actualizar = findViewById(R.id.actualizar);
         actualizar.setOnClickListener(v -> descargar(tema));
+        traducir = findViewById(R.id.traducir);
+        traducir.setOnClickListener(v -> ofrecerIdiomas());
+        carpetaModelos = new File(getFilesDir(), "modelos");
+        traductor = new Traductor(this, carpetaModelos);
 
         findViewById(R.id.raiz).setOnApplyWindowInsetsListener((vista, bordes) -> {
             Insets b = bordes.getInsets(
@@ -87,6 +103,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         hilos.shutdownNow();
+        traductor.cerrar();
         super.onDestroy();
     }
 
@@ -171,6 +188,121 @@ public final class MainActivity extends Activity {
         visibles.addAll(noticias);
         visibles.addAll(enlaces);
         adaptador.notifyDataSetChanged();
+        mostrarBotonTraducir();
+        traducirSiguientes();
+    }
+
+    /** Los modelos que faltan para traducir la pestaña actual. */
+    private Set<Modelo> modelosFaltantes() {
+        Set<Modelo> faltan = EnumSet.noneOf(Modelo.class);
+        for (Fuente f : Fuente.values()) {
+            if (f.tema == tema && f.rss != null) {
+                faltan.addAll(f.idioma.modelos);
+            }
+        }
+        faltan.removeIf(m -> m.instalado(carpetaModelos));
+        return faltan;
+    }
+
+    private static int megas(Set<Modelo> modelos) {
+        return modelos.stream().mapToInt(m -> m.megas).sum();
+    }
+
+    private void mostrarBotonTraducir() {
+        if (descargandoIdiomas) {
+            return;
+        }
+        Set<Modelo> faltan = modelosFaltantes();
+        traducir.setVisibility(faltan.isEmpty() ? View.GONE : View.VISIBLE);
+        traducir.setEnabled(true);
+        traducir.setText(getString(R.string.traducir, megas(faltan)));
+    }
+
+    private void ofrecerIdiomas() {
+        Set<Modelo> faltan = modelosFaltantes();
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.idiomas_titulo)
+                .setMessage(getString(R.string.idiomas_mensaje, megas(faltan)))
+                .setPositiveButton(R.string.descargar, (d, b) -> descargarIdiomas(faltan))
+                .setNegativeButton(R.string.ahora_no, null)
+                .show();
+    }
+
+    private void descargarIdiomas(Set<Modelo> faltan) {
+        int total = megas(faltan);
+        descargandoIdiomas = true;
+        traducir.setEnabled(false);
+        traducir.setText(getString(R.string.descargando_idiomas, 0, total));
+        hilos.execute(() -> {
+            String fallo = null;
+            AtomicLong recibidos = new AtomicLong();
+            try {
+                carpetaModelos.mkdirs();
+                for (Modelo m : faltan) {
+                    for (int i = 0; i < Modelo.PARTES.length; i++) {
+                        File archivo = m.archivo(carpetaModelos, i);
+                        if (archivo.exists()) {
+                            continue;
+                        }
+                        Descargador.descargar(m.direcciones[i], m.huellas[i], archivo, n -> {
+                            long antes = recibidos.getAndAdd(n) / 1_000_000;
+                            long ahora = recibidos.get() / 1_000_000;
+                            if (ahora != antes) {
+                                runOnUiThread(() -> traducir.setText(
+                                        getString(R.string.descargando_idiomas, ahora, total)));
+                            }
+                        });
+                    }
+                }
+            } catch (IOException e) {
+                fallo = explicar(e);
+            }
+            String motivo = fallo;
+            runOnUiThread(() -> {
+                descargandoIdiomas = false;
+                if (motivo != null) {
+                    Toast.makeText(this, getString(R.string.idiomas_fallo, motivo),
+                            Toast.LENGTH_LONG).show();
+                }
+                mostrarBotonTraducir();
+                traducirSiguientes();
+            });
+        });
+    }
+
+    /** Traduce los primeros titulares pendientes de la pestaña y sigue hasta terminar. */
+    private void traducirSiguientes() {
+        if (traductor.ocupado() || isDestroyed()) {
+            return;
+        }
+        Idioma idioma = null;
+        List<String> tanda = new ArrayList<>();
+        for (Noticia n : visibles) {
+            Idioma suyo = n.fuente.idioma;
+            if (n.fecha == null && n.enlace.equals(n.fuente.sitio)
+                    || suyo.modelos.isEmpty()
+                    || idioma != null && idioma != suyo
+                    || traducciones.containsKey(n.titulo)
+                    || !suyo.modelos.stream().allMatch(m -> m.instalado(carpetaModelos))) {
+                continue;
+            }
+            idioma = suyo;
+            tanda.add(n.titulo);
+            if (tanda.size() == TITULARES_POR_TANDA) {
+                break;
+            }
+        }
+        if (idioma == null) {
+            return;
+        }
+        traductor.traducir(idioma, tanda, traducidos -> {
+            for (int i = 0; i < tanda.size(); i++) {
+                traducciones.put(tanda.get(i), traducidos.get(i));
+            }
+            adaptador.notifyDataSetChanged();
+            traducirSiguientes();
+        }, motivo -> Toast.makeText(this, getString(R.string.traduccion_fallo, motivo),
+                Toast.LENGTH_LONG).show());
     }
 
     private String explicar(Exception e) {
@@ -206,7 +338,7 @@ public final class MainActivity extends Activity {
                     ? reciclada
                     : getLayoutInflater().inflate(R.layout.noticia, padre, false);
             Noticia noticia = visibles.get(posicion);
-            String origen = noticia.fuente.nombre + " · " + noticia.fuente.idioma;
+            String origen = noticia.fuente.nombre + " · " + noticia.fuente.idioma.nombre;
             if (noticia.fecha != null) {
                 origen += " · " + DateUtils.getRelativeTimeSpanString(
                         noticia.fecha.toEpochMilli(),
@@ -214,7 +346,12 @@ public final class MainActivity extends Activity {
                         DateUtils.MINUTE_IN_MILLIS);
             }
             ((TextView) fila.findViewById(R.id.origen)).setText(origen);
-            ((TextView) fila.findViewById(R.id.titulo)).setText(noticia.titulo);
+            String traducido = traducciones.get(noticia.titulo);
+            ((TextView) fila.findViewById(R.id.titulo))
+                    .setText(traducido == null ? noticia.titulo : traducido);
+            TextView original = fila.findViewById(R.id.original);
+            original.setText(noticia.titulo);
+            original.setVisibility(traducido == null ? View.GONE : View.VISIBLE);
             return fila;
         }
     }

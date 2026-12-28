@@ -20,4 +20,13 @@
         android:layout_marginTop="4dp"
         android:textColor="@color/texto"
         android:textSize="17sp" />
+
+    <TextView
+        android:id="@+id/original"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="@color/secundario"
+        android:textSize="14sp"
+        android:visibility="gone" />
 </LinearLayout>

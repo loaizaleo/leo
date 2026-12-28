@@ -15,7 +15,19 @@ echo "Permisos: $PERMISOS"
 
 echo "Archivos:"
 unzip -Z1 "$APK" | sort
-! unzip -Z1 "$APK" | grep -E '\.(so|jar)$|^assets/|^classes[0-9]+\.dex$'
+! unzip -Z1 "$APK" | grep -E '\.(so|jar)$|^classes[0-9]+\.dex$'
+
+# El único código de terceros es el motor de traducción, idéntico al paquete oficial.
+[ "$(unzip -Z1 "$APK" | grep '^assets/' | sort)" = "$(cd app && find assets -type f | sort)" ]
+PAQUETE=https://registry.npmjs.org/@browsermt/bergamot-translator/-/bergamot-translator-0.4.9.tgz
+curl -sSfL "$PAQUETE" -o salida/motor.tgz
+[ "$(openssl dgst -sha512 -binary salida/motor.tgz | base64 -w0)" = \
+    "bNuuCwM/JnsIYQCKXcYKFT4Qc5vLMoB8Nbvz8ReIgs7xzebK8Sa+R8iEK8mLvNBe/WaZ6zrPaUQilLsRT/ea8Q==" ]
+for ARCHIVO in bergamot-translator-worker.js bergamot-translator-worker.wasm; do
+    cmp <(unzip -p "$APK" "assets/traductor/$ARCHIVO") \
+        <(tar -xzOf salida/motor.tgz "package/worker/$ARCHIVO")
+done
+echo "Motor de traducción: idéntico al paquete oficial"
 
 "$HERRAMIENTAS/dexdump" "$APK" > salida/dex.txt
 CLASES="$(grep "Class descriptor" salida/dex.txt | grep -o "'L[^']*'" | tr -d "'" | sort)"
@@ -25,7 +37,7 @@ echo "$CLASES"
 ! grep -v '^Lio/github/loaizaleo/lector/' <<< "$CLASES"
 
 DIRECCIONES="$(unzip -p "$APK" classes.dex | strings | grep -oE 'https?://[^[:space:]]+' | sort -u)"
-ESPERADAS="$(grep -ohE 'https://[^"]+' app/java/io/github/loaizaleo/lector/Fuente.java | sort -u)"
+ESPERADAS="$(cd app/java/io/github/loaizaleo/lector && grep -ohE 'https://[^"]+' Fuente.java Modelo.java | sort -u)"
 echo "Direcciones de internet:"
 echo "$DIRECCIONES"
 [ "$DIRECCIONES" = "$ESPERADAS" ]

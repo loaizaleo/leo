@@ -3,7 +3,16 @@
     <string name="nombre_app">Lector de Leo</string>
     <string name="actualizar">Actualizar</string>
     <string name="descargando">Descargando noticias…</string>
-    <string name="resumen">%1$d noticias. Para traducir una en Chrome: menú ⋮ → Traducir.</string>
+    <string name="resumen">%1$d noticias. Para traducir un artículo en Chrome: menú ⋮ → Traducir.</string>
+    <string name="traducir">Ver titulares en español (descargar %1$d MB)</string>
+    <string name="idiomas_titulo">Titulares en español</string>
+    <string name="idiomas_mensaje">Para traducir esta pestaña hay que descargar sus idiomas una sola vez: %1$d MB. Conviene usar wifi.\n\nLa traducción se hace dentro del teléfono; los titulares no se envían a nadie.</string>
+    <string name="descargar">Descargar</string>
+    <string name="ahora_no">Ahora no</string>
+    <string name="descargando_idiomas">Descargando idiomas… %1$d de %2$d MB</string>
+    <string name="idiomas_fallo">No se descargaron los idiomas: %1$s</string>
+    <string name="traduccion_fallo">No se pudo traducir: %1$s</string>
+    <string name="sin_memoria">el teléfono no tiene memoria libre suficiente</string>
     <string name="abrir_sitio">Abrir el sitio web</string>
     <string name="sin_internet">sin internet o sitio no encontrado</string>
     <string name="tardo">el sitio tardó demasiado</string>
