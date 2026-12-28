@@ -64,10 +64,17 @@ def estado():
                  if n.get("resource-id") == f"{APP}:id/estado"), "")
 
 
-for _ in range(24):
-    if "&VALIDATED" in adb("shell", "dumpsys", "connectivity"):
+# Recién encendido, el teléfono cambia de red y por momentos no encuentra ningún sitio.
+seguidas = 0
+for _ in range(60):
+    conectado = ("&VALIDATED" in adb("shell", "dumpsys", "connectivity")
+                 and "PING" in adb("shell", "ping", "-c", "1", "-W", "2", "arxiv.org"))
+    seguidas = seguidas + 1 if conectado else 0
+    if seguidas == 4:
         break
-    time.sleep(5)
+    time.sleep(3)
+else:
+    sys.exit("El teléfono virtual no tiene internet")
 
 adb("install", str(SALIDA / "lector-de-leo.apk"))
 adb("logcat", "-c")
