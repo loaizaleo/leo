@@ -37,9 +37,12 @@ echo "$CLASES"
 ! grep -v '^Lio/github/loaizaleo/lector/' <<< "$CLASES"
 
 DIRECCIONES="$(unzip -p "$APK" classes.dex | strings | grep -oE 'https?://[^[:space:]]+' | sort -u)"
-ESPERADAS="$(cd app/java/io/github/loaizaleo/lector && grep -ohE 'https://[^"]+' Fuente.java Modelo.java | sort -u)"
+# La página interna del traductor usa una dirección ".invalid", que no existe en internet.
+ESPERADAS="$( (echo https://traductor.invalid/index.html
+    cd app/java/io/github/loaizaleo/lector
+    grep -ohE 'https://[^"]+' Fuente.java Modelo.java) | sort -u)"
 echo "Direcciones de internet:"
 echo "$DIRECCIONES"
-[ "$DIRECCIONES" = "$ESPERADAS" ]
+diff <(echo "$ESPERADAS") <(echo "$DIRECCIONES")
 
 sha256sum "$APK"
