@@ -10,9 +10,9 @@ En **Fuentes → Agregar fuente** se pega la dirección de un sitio o de su RSS.
 
 Ahí mismo se apagan las fuentes que no interesan y se quitan las agregadas. La lista se guarda solo en el teléfono. **Guardar copia** la escribe en un archivo que tú eliges, para recuperarla si desinstalas la app.
 
-## Titulares en español
+## Traducción al español
 
-La app traduce los titulares dentro del teléfono con [Bergamot](https://github.com/browsermt/bergamot-translator), el motor de traducción abierto de un proyecto europeo en el que participó Mozilla, y los modelos que Mozilla publica para Firefox. El original aparece debajo, porque la traducción automática comete errores.
+La app traduce los titulares y el texto de las noticias dentro del teléfono con [Bergamot](https://github.com/browsermt/bergamot-translator), el motor de traducción abierto de un proyecto europeo en el que participó Mozilla, y los modelos que Mozilla publica para Firefox. El original aparece debajo, porque la traducción automática comete errores.
 
 Los idiomas se descargan solo si los aceptas, una vez, y pesan entre 25 y 38 MB cada uno. Después, traducir no usa internet.
 

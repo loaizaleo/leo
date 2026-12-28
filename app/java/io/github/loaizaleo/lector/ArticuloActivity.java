@@ -59,8 +59,16 @@ public final class ArticuloActivity extends Activity {
             mostrar();
         });
         mostrar();
-        if (!idioma.modelos.isEmpty() && traductor.puede(idioma)) {
+        if (idioma != Idioma.ESPANOL) {
+            ((TextView) findViewById(R.id.nota)).append("\n\n" + getString(R.string.nota_traducir));
+        }
+        if (idioma.modelos.isEmpty()) {
+            return;
+        }
+        if (traductor.puede(idioma)) {
             traducirSiguientes();
+        } else {
+            findViewById(R.id.falta_idioma).setVisibility(View.VISIBLE);
         }
     }
 

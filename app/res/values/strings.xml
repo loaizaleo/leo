@@ -4,9 +4,9 @@
     <string name="actualizar">Actualizar</string>
     <string name="descargando">Descargando noticias… faltan %1$d sitios</string>
     <string name="resumen">%1$d noticias.</string>
-    <string name="traducir">Ver titulares en español (descargar %1$d MB)</string>
-    <string name="idiomas_titulo">Titulares en español</string>
-    <string name="idiomas_mensaje">Para traducir esta pestaña hay que descargar sus idiomas una sola vez: %1$d MB. Conviene usar wifi.\n\nLa traducción se hace dentro del teléfono; los titulares no se envían a nadie.</string>
+    <string name="traducir">Traducir al español (descargar %1$d MB)</string>
+    <string name="idiomas_titulo">Traducir al español</string>
+    <string name="idiomas_mensaje">Para leer en español los titulares y las noticias de esta pestaña hay que descargar sus idiomas una sola vez: %1$d MB. Conviene usar wifi.\n\nLa traducción se hace dentro del teléfono; nada de lo que lees se envía a nadie.</string>
     <string name="descargar">Descargar</string>
     <string name="ahora_no">Ahora no</string>
     <string name="descargando_idiomas">Descargando idiomas… %1$d de %2$d MB</string>
@@ -26,6 +26,8 @@
     <string name="ver_original">Ver en el idioma original</string>
     <string name="ver_espanol">Ver en español</string>
     <string name="nota_articulo">Este es el texto que el sitio envía por RSS. A veces es solo un resumen; el artículo completo está en el original.</string>
+    <string name="nota_traducir">Para leer el original en español, usa el menú ⋮ → Traducir de Chrome.</string>
+    <string name="falta_idioma">Para leer esta noticia en español, vuelve a la lista y toca «Traducir al español».</string>
     <string name="fuentes">Fuentes</string>
     <string name="fuentes_ayuda">Apaga las que no quieras ver. Tu lista se guarda solo en este teléfono y se borra si desinstalas la app; guarda una copia si quieres conservarla.</string>
     <string name="agregadas">Agregadas por ti</string>
