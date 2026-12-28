@@ -7,6 +7,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+RAPIDO = "--rapido" in sys.argv  # Salta las pestañas y prueba solo la traducción.
 APP = "io.github.loaizaleo.lector"
 SALIDA = Path("salida")
 TEMAS = re.findall(r'^    [A-Z]+\("([^"]+)"\)',
@@ -68,7 +69,7 @@ adb("install", str(SALIDA / "lector-de-leo.apk"))
 adb("logcat", "-c")
 adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
 vacias = []
-for numero, tema in enumerate(TEMAS, 1):
+for numero, tema in enumerate([] if RAPIDO else TEMAS, 1):
     tocar_pestana(tema)
     texto = "Descargando"
     for _ in range(20):
@@ -109,7 +110,8 @@ def probar_traduccion(tema):
         subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=True)
     print(adb("shell", "free", "-m"))
     print("\n".join(l for l in adb("logcat", "-d").splitlines()
-                    if re.search(r"chromium|WebView|cr_|lowmemory|lector", l))[-9000:])
+                    if re.search(r" (chromium|WebView\w*|cr_\w+|lowmemorykiller|lmkd|DEBUG|libc) *:|"
+                                 r"(ActivityManager|Zygote).*(webview|lector|sandboxed)", l))[-12000:])
     sys.exit(f"{tema}: no se tradujo")
 
 

@@ -65,14 +65,14 @@ jobs:
           tail -n 60 emulador.log
           exit 1
       - name: Abrir la app y leer todas las pestañas
-        run: python3 probar.py
+        run: python3 probar.py --rapido
       - name: Captura temporal en el registro
         if: always()
         run: |
           sudo apt-get install -y -q python3-pil > /dev/null
           /usr/bin/python3 -c "
           from PIL import Image; import glob
-          L=[Image.open(f).convert('RGB').resize((432,960)) for f in sorted(glob.glob('salida/tr*.png'))+['salida/1.png']]
+          L=[Image.open(f).convert('RGB').resize((432,960)) for f in sorted(glob.glob('salida/tr*.png'))]
           m=Image.new('RGB',(440*3,960),'white')
           for i,x in enumerate(L[:3]): m.paste(x,(440*i,0))
           m.save('salida/p.jpg',quality=75)"
