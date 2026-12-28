@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fondo">#FAF9F6</color>
+    <color name="texto">#1C1B1A</color>
+    <color name="secundario">#5F5B56</color>
+    <color name="acento">#9A3412</color>
+    <color name="linea">#E2DED7</color>
+    <color name="acento_icono">#9A3412</color>
+</resources>
