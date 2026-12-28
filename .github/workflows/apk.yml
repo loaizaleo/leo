@@ -34,7 +34,7 @@ jobs:
         with:
           name: lector-de-leo
           path: salida
-      - name: Encender un teléfono virtual con Android 16
+      - name: Preparar un teléfono virtual con Android 16
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
@@ -43,8 +43,18 @@ jobs:
           (yes || true) | "$BIN/sdkmanager" --install emulator "$IMAGEN" > /dev/null
           echo no | "$BIN/avdmanager" create avd -n prueba -k "$IMAGEN" -d pixel_7
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulador.log 2>&1 &
-          timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - name: Encender el teléfono virtual
+        timeout-minutes: 8
+        run: |
+          df -h / && ls -l /dev/kvm
+          nohup "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 > emulador.log 2>&1 &
+          for _ in $(seq 80); do
+            sleep 5
+            if [ "$(timeout 10 adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; then echo "Encendido"; exit 0; fi
+          done
+          adb devices
+          tail -n 60 emulador.log
+          exit 1
       - name: Abrir la app y leer las tres fuentes
         run: ./probar.sh
       - name: Captura temporal en el registro
