@@ -58,6 +58,17 @@
         android:textColor="@color/secundario"
         android:textSize="14sp" />
 
+    <Button
+        android:id="@+id/traducir"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:paddingHorizontal="20dp"
+        android:textAllCaps="false"
+        android:textColor="@color/acento"
+        android:visibility="gone" />
+
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
