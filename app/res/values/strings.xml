@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nombre_app">Lector de Leo</string>
+    <string name="actualizar">Actualizar</string>
+    <string name="descargando">Descargando noticias…</string>
+    <string name="ayuda">Toca una noticia para abrir el original. Para traducirla en Chrome: menú ⋮ → Traducir.</string>
+    <string name="sin_navegador">No hay un navegador para abrir el enlace.</string>
+</resources>
