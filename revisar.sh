@@ -45,4 +45,10 @@ echo "Direcciones de internet:"
 echo "$DIRECCIONES"
 diff <(echo "$ESPERADAS") <(echo "$DIRECCIONES")
 
+# Las fuentes que agrega cada persona no están en el APK. Pasan por el mismo descargador,
+# que es el único que puede abrir conexiones.
+CONEXIONES="$(grep -rlE 'openConnection|openStream|Socket\(|HttpClient' app/java | xargs -n1 basename)"
+echo "Usa internet: $CONEXIONES (más las fuentes que agregue cada persona)"
+[ "$CONEXIONES" = Descargador.java ]
+
 sha256sum "$APK"

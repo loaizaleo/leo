@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/raiz"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/agregar_fuente"
+            android:textColor="@color/texto"
+            android:textSize="26sp"
+            android:fontFamily="serif"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/agregar_ayuda"
+            android:textColor="@color/secundario"
+            android:textSize="15sp"
+            android:layout_marginTop="8dp" />
+
+        <EditText
+            android:id="@+id/direccion"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/direccion_ejemplo"
+            android:inputType="textUri"
+            android:minHeight="48dp"
+            android:imeOptions="actionSearch" />
+
+        <Button
+            android:id="@+id/buscar"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:paddingHorizontal="0dp"
+            android:text="@string/buscar"
+            android:textAllCaps="false"
+            android:textColor="@color/acento" />
+
+        <TextView
+            android:id="@+id/aviso"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/texto"
+            android:textSize="15sp" />
+
+        <LinearLayout
+            android:id="@+id/resultado"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/muestra"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/secundario"
+                android:textSize="15sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/campo_nombre"
+                android:textColor="@color/acento"
+                android:textSize="13sp"
+                android:layout_marginTop="16dp" />
+
+            <EditText
+                android:id="@+id/nombre"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/campo_nombre"
+                android:inputType="textCapSentences"
+                android:maxLength="80"
+                android:minHeight="48dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/campo_idioma"
+                android:textColor="@color/acento"
+                android:textSize="13sp"
+                android:layout_marginTop="16dp" />
+
+            <Spinner
+                android:id="@+id/idioma"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:contentDescription="@string/campo_idioma" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/campo_pestana"
+                android:textColor="@color/acento"
+                android:textSize="13sp"
+                android:layout_marginTop="16dp" />
+
+            <Spinner
+                android:id="@+id/tema"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:contentDescription="@string/campo_pestana" />
+
+            <EditText
+                android:id="@+id/tema_nuevo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/pestana_nombre"
+                android:inputType="textCapSentences"
+                android:maxLength="30"
+                android:minHeight="48dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/rss"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/secundario"
+                android:textSize="14sp"
+                android:layout_marginTop="16dp" />
+
+            <Button
+                android:id="@+id/agregar"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:paddingHorizontal="0dp"
+                android:text="@string/agregar_boton"
+                android:textAllCaps="false"
+                android:textColor="@color/acento" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

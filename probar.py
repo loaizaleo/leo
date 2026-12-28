@@ -9,7 +9,7 @@ from pathlib import Path
 
 APP = "io.github.loaizaleo.lector"
 SALIDA = Path("salida")
-TEMAS = re.findall(r'^    [A-Z]+\("([^"]+)"\)',
+TEMAS = re.findall(r'^    static final String [A-Z]+ = "([^"]+)"',
                    Path("app/java/io/github/loaizaleo/lector/Tema.java").read_text(), re.M)
 
 
@@ -127,6 +127,87 @@ def probar_traduccion(tema):
 for tema in ["Rusia", "China y Asia"]:
     probar_traduccion(tema)
     foto(f"traducida {tema}")
+
+
+def buscar(id=None, texto=None, contiene=None):
+    """El primer elemento de la pantalla que cumpla lo pedido; espera a que aparezca."""
+    for _ in range(20):
+        for n in pantalla():
+            if ((id is None or n.get("resource-id").endswith(f":id/{id}"))
+                    and (texto is None or n.get("text") == texto)
+                    and (contiene is None or contiene in n.get("text"))):
+                return n
+        time.sleep(1)
+    foto("no-aparece")
+    sys.exit(f"No aparece {id or ''} {texto or contiene or ''}: "
+             f"{[n.get('text') for n in pantalla() if n.get('text')][:25]}")
+
+
+def probar_fuentes():
+    """Agrega una fuente en una pestaña nueva, guarda copia, la quita y la recupera."""
+    tocar(buscar(id="fuentes"))
+    tocar(buscar(id="agregar"))
+    tocar(buscar(id="direccion"))
+    # Una página, no su RSS: la app debe encontrarlo.
+    adb("shell", "input", "text", "xkcd.com")
+    adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+    buscar(contiene="RSS encontrado")
+    print("Agregar:", buscar(id="rss").get("text").replace("\n", " "), "|",
+          buscar(id="nombre").get("text"), "|", buscar(id="muestra").get("text")[:80])
+    foto("fuentes-1")
+    tocar(buscar(id="tema"))
+    # Al final de la lista de pestañas.
+    for _ in range(3):
+        if any(n.get("text") == "Pestaña nueva…" for n in pantalla()):
+            break
+        adb("shell", "input", "swipe", "500", "1500", "500", "700", "300")
+    tocar(buscar(texto="Pestaña nueva…"))
+    tocar(buscar(id="tema_nuevo"))
+    adb("shell", "input", "text", "Prueba")
+    adb("shell", "input", "keyevent", "KEYCODE_ESCAPE")
+    time.sleep(1)
+    adb("shell", "input", "swipe", "500", "1600", "500", "600", "300")
+    time.sleep(1)
+    tocar(buscar(texto="Agregar"))
+    buscar(texto="Prueba")
+    for _ in range(20):
+        if re.match(r"[1-9]\d* noticias", estado()):
+            break
+        time.sleep(1)
+    else:
+        sys.exit(f"La fuente agregada no trae noticias: {estado()}")
+    print("Pestaña nueva:", estado(), flush=True)
+    foto("fuentes-2")
+
+    tocar(buscar(id="fuentes"))
+    tocar(buscar(id="guardar_copia"))
+    tocar(buscar(id="button1"))
+    buscar(id="guardar_copia")
+    foto("fuentes-3")
+    tocar(buscar(id="quitar"))
+    tocar(buscar(id="button1"))
+    time.sleep(2)
+    if any(n.get("text") == "Agregadas por ti" for n in pantalla()):
+        sys.exit("No se quitó la fuente")
+    tocar(buscar(id="recuperar_copia"))
+    tocar(buscar(contiene="lector-de-leo-fuentes"))
+    buscar(texto="Agregadas por ti")
+    # Apagar la primera de las que trae la app (arXiv).
+    tocar([n for n in pantalla() if n.get("resource-id") == f"{APP}:id/visible"][1])
+    adb("shell", "am", "force-stop", APP)
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    tocar(buscar(id="fuentes"))
+    buscar(texto="Agregadas por ti")
+    encendidas = [n.get("checked") for n in pantalla()
+                  if n.get("resource-id") == f"{APP}:id/visible"]
+    print("Después de cerrar la app:", encendidas[:3], flush=True)
+    if encendidas[:3] != ["true", "false", "true"]:
+        sys.exit("No se conservó la lista de fuentes")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    buscar(id="estado")
+
+
+probar_fuentes()
 
 
 def probar_sin_internet(tema):

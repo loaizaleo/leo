@@ -2,7 +2,9 @@ package io.github.loaizaleo.lector;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.text.format.DateUtils;
 import android.view.View;
@@ -20,13 +22,12 @@ import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.File;
 import java.io.IOException;
-import java.net.SocketTimeoutException;
-import java.net.UnknownHostException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -45,15 +46,18 @@ public final class MainActivity extends Activity {
     private static final int TITULARES_POR_TANDA = 6;
 
     private final ExecutorService hilos = Executors.newFixedThreadPool(DESCARGAS_A_LA_VEZ);
-    private final Map<Fuente, List<Noticia>> descargadas = new EnumMap<>(Fuente.class);
-    private final Map<Fuente, String> fallos = new EnumMap<>(Fuente.class);
-    private final Set<Fuente> pendientes = EnumSet.noneOf(Fuente.class);
-    private final Map<Tema, TextView> pestanas = new EnumMap<>(Tema.class);
+    private final Map<Fuente, List<Noticia>> descargadas = new HashMap<>();
+    private final Map<Fuente, String> fallos = new HashMap<>();
+    private final Set<Fuente> pendientes = new HashSet<>();
+    private final Map<String, TextView> pestanas = new HashMap<>();
     /** Lo que se ve en la lista: las noticias y, al final, los sitios que solo tienen enlace. */
     private final List<Noticia> visibles = new ArrayList<>();
-    private final Set<Tema> abiertos = EnumSet.noneOf(Tema.class);
-    private Tema tema = Tema.values()[0];
+    private final Set<String> abiertos = new HashSet<>();
+    private String tema;
     private Almacen almacen;
+    private Fuentes fuentes;
+    /** La versión de la lista de fuentes que se está mostrando. */
+    private int cambiosVistos;
     private Traductor traductor;
     private boolean traduciendo;
     private boolean descargandoIdiomas;
@@ -73,6 +77,7 @@ public final class MainActivity extends Activity {
         traducir = findViewById(R.id.traducir);
         traducir.setOnClickListener(v -> ofrecerIdiomas());
         almacen = Almacen.de(this);
+        fuentes = Fuentes.de(this);
         traductor = Traductor.de(this);
 
         findViewById(R.id.raiz).setOnApplyWindowInsetsListener((vista, bordes) -> {
@@ -87,15 +92,38 @@ public final class MainActivity extends Activity {
         lista.setAdapter(adaptador);
         lista.setOnItemClickListener((padre, vista, posicion, id) -> abrir(visibles.get(posicion)));
 
+        findViewById(R.id.fuentes).setOnClickListener(
+                v -> startActivity(new Intent(this, FuentesActivity.class)));
+        armarPestanas();
+    }
+
+    /** Se repite cuando cambia la lista de fuentes. */
+    private void armarPestanas() {
+        cambiosVistos = fuentes.cambios();
+        // Las que siguen conservan lo descargado; las nuevas se descargan al abrir su pestaña.
+        descargadas.keySet().retainAll(fuentes.visibles());
+        fallos.keySet().retainAll(fuentes.visibles());
+        abiertos.clear();
+        pestanas.clear();
         LinearLayout barra = findViewById(R.id.pestanas);
-        for (Tema t : Tema.values()) {
+        barra.removeAllViews();
+        for (String t : fuentes.temas()) {
             TextView pestana = (TextView) getLayoutInflater().inflate(R.layout.pestana, barra, false);
-            pestana.setText(t.nombre);
+            pestana.setText(t);
             pestana.setOnClickListener(v -> elegir(t));
             barra.addView(pestana);
             pestanas.put(t, pestana);
         }
+        String pedido = fuentes.tomarTemaPorAbrir();
+        if (pestanas.containsKey(pedido)) {
+            tema = pedido;
+        } else if (!pestanas.containsKey(tema)) {
+            tema = fuentes.temas().get(0);
+        }
         elegir(tema);
+        View elegida = pestanas.get(tema);
+        elegida.post(() -> elegida.requestRectangleOnScreen(
+                new Rect(0, 0, elegida.getWidth(), elegida.getHeight()), true));
     }
 
     @Override
@@ -110,6 +138,9 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        if (cambiosVistos != fuentes.cambios()) {
+            armarPestanas();
+        }
         // Puede haber traducciones nuevas hechas al leer un artículo.
         adaptador.notifyDataSetChanged();
     }
@@ -134,7 +165,7 @@ public final class MainActivity extends Activity {
             return true;
         });
         menu.getMenu().add(R.string.actualizar_todo).setOnMenuItemClickListener(opcion -> {
-            for (Tema t : Tema.values()) {
+            for (String t : fuentes.temas()) {
                 actualizar(t);
             }
             return true;
@@ -142,9 +173,9 @@ public final class MainActivity extends Activity {
         menu.show();
     }
 
-    private void elegir(Tema nuevo) {
+    private void elegir(String nuevo) {
         tema = nuevo;
-        pestanas.forEach((t, pestana) -> pestana.setSelected(t == nuevo));
+        pestanas.forEach((t, pestana) -> pestana.setSelected(t.equals(nuevo)));
         lista.setSelection(0);
         mostrar();
         if (!abiertos.contains(nuevo)) {
@@ -153,15 +184,16 @@ public final class MainActivity extends Activity {
     }
 
     /** La primera vez pone antes las noticias guardadas, para que se vean mientras tanto. */
-    private void actualizar(Tema elegido) {
+    private void actualizar(String elegido) {
         if (!abiertos.add(elegido)) {
             descargar(elegido);
             return;
         }
+        List<Fuente> lista = fuentes.visibles();
         hilos.execute(() -> {
-            Map<Fuente, List<Noticia>> guardadas = new EnumMap<>(Fuente.class);
-            for (Fuente f : Fuente.values()) {
-                if (f.tema == elegido && f.rss != null) {
+            Map<Fuente, List<Noticia>> guardadas = new HashMap<>();
+            for (Fuente f : lista) {
+                if (f.tema.equals(elegido) && f.rss != null) {
                     guardadas.put(f, almacen.guardadas(f));
                 }
             }
@@ -176,9 +208,9 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void descargar(Tema elegido) {
-        for (Fuente fuente : Fuente.values()) {
-            if (fuente.tema != elegido || fuente.rss == null || !pendientes.add(fuente)) {
+    private void descargar(String elegido) {
+        for (Fuente fuente : fuentes.visibles()) {
+            if (!fuente.tema.equals(elegido) || fuente.rss == null || !pendientes.add(fuente)) {
                 continue;
             }
             hilos.execute(() -> {
@@ -191,7 +223,7 @@ public final class MainActivity extends Activity {
                         almacen.guardar(fuente, nuevas);
                     }
                 } catch (IOException | XmlPullParserException e) {
-                    fallo = explicar(e);
+                    fallo = Errores.explicar(this, e);
                 }
                 List<Noticia> recibidas = nuevas;
                 String motivo = fallo;
@@ -222,8 +254,8 @@ public final class MainActivity extends Activity {
         String sinInternet = getString(R.string.sin_internet);
         boolean desconectado = false;
         long guardadas = 0;
-        for (Fuente f : Fuente.values()) {
-            if (f.tema != tema) {
+        for (Fuente f : fuentes.visibles()) {
+            if (!f.tema.equals(tema)) {
                 continue;
             }
             String fallo = fallos.get(f);
@@ -264,8 +296,8 @@ public final class MainActivity extends Activity {
     /** Los modelos que faltan para traducir la pestaña actual. */
     private Set<Modelo> modelosFaltantes() {
         Set<Modelo> faltan = EnumSet.noneOf(Modelo.class);
-        for (Fuente f : Fuente.values()) {
-            if (f.tema == tema && f.rss != null) {
+        for (Fuente f : fuentes.visibles()) {
+            if (f.tema.equals(tema) && f.rss != null) {
                 faltan.addAll(f.idioma.modelos);
             }
         }
@@ -325,7 +357,7 @@ public final class MainActivity extends Activity {
                     }
                 }
             } catch (IOException e) {
-                fallo = explicar(e);
+                fallo = Errores.explicar(this, e);
             }
             String motivo = fallo;
             runOnUiThread(() -> {
@@ -378,19 +410,6 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, getString(R.string.traduccion_fallo, motivo),
                     Toast.LENGTH_LONG).show();
         });
-    }
-
-    private String explicar(Exception e) {
-        if (e instanceof UnknownHostException) {
-            return getString(R.string.sin_internet);
-        }
-        if (e instanceof SocketTimeoutException) {
-            return getString(R.string.tardo);
-        }
-        if (e instanceof XmlPullParserException) {
-            return getString(R.string.rss_invalido);
-        }
-        return e.getMessage();
     }
 
     private void abrir(Noticia noticia) {
