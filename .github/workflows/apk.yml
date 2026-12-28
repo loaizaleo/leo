@@ -66,6 +66,12 @@ jobs:
           exit 1
       - name: Abrir la app y leer todas las pestañas
         run: python3 probar.py
+      - name: Capturas temporales
+        if: always()
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y imagemagick > /dev/null
+          convert $(ls salida/fuentes-*.png salida/no-aparece.png 2> /dev/null) +append -resize 1500x -quality 60 /tmp/c.jpg
+          echo INICIO; base64 -w 1000 /tmp/c.jpg; echo FIN
       - uses: actions/upload-artifact@v4
         if: always()
         with:
