@@ -7,7 +7,6 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-RAPIDO = "--rapido" in sys.argv  # Salta las pestañas y prueba solo la traducción.
 APP = "io.github.loaizaleo.lector"
 SALIDA = Path("salida")
 TEMAS = re.findall(r'^    [A-Z]+\("([^"]+)"\)',
@@ -69,7 +68,7 @@ adb("install", str(SALIDA / "lector-de-leo.apk"))
 adb("logcat", "-c")
 adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
 vacias = []
-for numero, tema in enumerate([] if RAPIDO else TEMAS, 1):
+for numero, tema in enumerate(TEMAS, 1):
     tocar_pestana(tema)
     texto = "Descargando"
     for _ in range(20):
