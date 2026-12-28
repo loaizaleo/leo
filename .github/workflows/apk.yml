@@ -69,7 +69,7 @@ jobs:
       - name: Capturas temporales
         if: always()
         run: |
-          sudo apt-get install -y imagemagick > /dev/null
+          sudo apt-get update -qq; sudo apt-get install -y imagemagick > /dev/null
           convert salida/sin-internet-1.png salida/sin-internet-2.png +append -resize 1100x -quality 60 /tmp/c.jpg
           echo INICIO; base64 -w 1000 /tmp/c.jpg; echo FIN
       - uses: actions/upload-artifact@v4
